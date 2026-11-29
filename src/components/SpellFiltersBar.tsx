@@ -34,10 +34,10 @@ export const SpellFiltersBar: React.FC<SpellFiltersBarProps> = ({
 
   const traditions = [
     { label: t('common.allFem'), value: 'all' },
-    { label: t('tradition.arcane'), value: 'arcane', color: 'border-blue-700 text-status-info' },
-    { label: t('tradition.divine'), value: 'divine', color: 'border-amber-600 text-status-warn' },
-    { label: t('tradition.occult'), value: 'occult', color: 'border-purple-600 text-status-purple' },
-    { label: t('tradition.primal'), value: 'primal', color: 'border-emerald-600 text-status-success' }
+    { label: t('tradition.arcane'), value: 'arcane', color: 'border-blue-700 text-status-info', icon: '/assets/icons/magic-traditions/arcane.webp' },
+    { label: t('tradition.divine'), value: 'divine', color: 'border-amber-600 text-status-warn', icon: '/assets/icons/magic-traditions/divine.webp' },
+    { label: t('tradition.occult'), value: 'occult', color: 'border-purple-600 text-status-purple', icon: '/assets/icons/magic-traditions/occult.webp' },
+    { label: t('tradition.primal'), value: 'primal', color: 'border-emerald-600 text-status-success', icon: '/assets/icons/magic-traditions/primal.webp' }
   ];
 
   const hasActiveFilters = 
@@ -117,7 +117,12 @@ export const SpellFiltersBar: React.FC<SpellFiltersBarProps> = ({
             return (
               <button
                 key={r.value}
-                onClick={() => onChange({ rank: r.value, offset: 0 })}
+                onClick={() => onChange({
+                  rank: r.value,
+                  category: (r.value !== 'all' && r.value !== '0' && filters.category === 'cantrip') ||
+                    (r.value === '0' && ['spell', 'ritual'].includes(filters.category)) ? 'all' : filters.category,
+                  offset: 0,
+                })}
                 className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                   active
                     ? 'bg-accent text-accent-contrast font-bold shadow-md'
@@ -149,6 +154,7 @@ export const SpellFiltersBar: React.FC<SpellFiltersBarProps> = ({
                     : `bg-elevated ${tradition.color || 'border-border-strong text-text-primary'} hover:bg-control`
                 }`}
               >
+                {tradition.value !== 'all' && 'icon' in tradition && <img src={tradition.icon} alt="" className="inline-block w-5 h-5 object-cover rounded-full mr-1 align-middle" />}
                 {tradition.label}
               </button>
             );
@@ -166,7 +172,12 @@ export const SpellFiltersBar: React.FC<SpellFiltersBarProps> = ({
           </label>
           <select
             value={filters.category}
-            onChange={(e) => onChange({ category: e.target.value, offset: 0 })}
+            onChange={(e) => onChange({
+              category: e.target.value,
+              rank: e.target.value === 'cantrip' ? '0' :
+                (filters.rank === '0' && ['spell', 'ritual'].includes(e.target.value) ? 'all' : filters.rank),
+              offset: 0,
+            })}
             className="w-full py-1.5 px-2 bg-elevated border border-border-strong rounded-lg text-xs text-white focus:border-accent outline-none"
           >
             <option value="all">{t('spellFilters.allTypes')}</option>

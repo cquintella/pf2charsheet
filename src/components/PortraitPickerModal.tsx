@@ -19,6 +19,7 @@ import { addCustomPortrait, fetchPortraitPlugin } from '../services/api';
 import { IconButton } from './IconButton';
 
 interface PortraitPickerModalProps {
+  libraryMode?: boolean;
   currentPortrait?: string;
   characterAncestry?: string;
   onSelect: (portrait: string | undefined) => void;
@@ -32,6 +33,7 @@ const MAX_ZOOM = 3;
 const NEW_OPTION_VALUE = '__new__';
 
 export const PortraitPickerModal: React.FC<PortraitPickerModalProps> = ({
+  libraryMode = false,
   currentPortrait,
   characterAncestry = '',
   onSelect,
@@ -43,7 +45,7 @@ export const PortraitPickerModal: React.FC<PortraitPickerModalProps> = ({
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
   useModalFocus(modalRef, onClose);
 
-  const portraitDb = getSelectedPortraitDb();
+  const portraitDb = libraryMode ? 'portraitdb' : getSelectedPortraitDb();
   const [pluginPortraits, setPluginPortraits] = useState<CustomPortraitEntry[]>(() =>
     portraitDb === 'portraitdb' ? getLocalCustomPortraits() : []
   );
@@ -201,7 +203,7 @@ export const PortraitPickerModal: React.FC<PortraitPickerModalProps> = ({
         cropMetrics?.panY ?? pan.y
       );
       onSelect(cropped);
-      if (portraitDb === 'portraitdb' && isNewUpload) {
+      if (portraitDb === 'portraitdb' && (isNewUpload || libraryMode)) {
         const defaultSp = gallery.defaultSpeciesFor(characterAncestry) || gallery.species[0] || NEW_OPTION_VALUE;
         setSaveSpecies(defaultSp);
         setCustomSpeciesInput('');
@@ -237,7 +239,8 @@ export const PortraitPickerModal: React.FC<PortraitPickerModalProps> = ({
       }
       saveLocalCustomPortrait(savedEntry);
       setPluginPortraits((prev) => [...prev.filter((item) => item.path !== savedEntry.path), savedEntry]);
-      onClose();
+      if (libraryMode) setPendingDbPortrait(null);
+      else onClose();
     } catch {
       setUploadError(t('portrait.addToDbError'));
     } finally {
@@ -256,14 +259,14 @@ export const PortraitPickerModal: React.FC<PortraitPickerModalProps> = ({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        aria-label={t('portrait.title')}
+        aria-label={t(libraryMode ? 'portrait.library' : 'portrait.title')}
         tabIndex={-1}
         className="bg-surface border border-border-strong rounded-2xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden outline-none"
       >
         <div className="p-4 border-b border-border-subtle flex items-center justify-between gap-3 bg-inset">
           <div className="flex items-center gap-2.5">
             <ImageIcon className="w-5 h-5 text-accent-text" />
-            <h2 className="text-base font-bold text-text-primary">{t('portrait.title')}</h2>
+            <h2 className="text-base font-bold text-text-primary">{t(libraryMode ? 'portrait.library' : 'portrait.title')}</h2>
           </div>
 
           <div className="flex items-center gap-2">
@@ -582,7 +585,7 @@ export const PortraitPickerModal: React.FC<PortraitPickerModalProps> = ({
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-status-info hover:opacity-90 text-white text-xs font-bold shadow-md disabled:opacity-50 transition-opacity"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>{t('portrait.apply')}</span>
+                <span>{t(libraryMode ? 'portrait.saveVersion' : 'portrait.apply')}</span>
               </button>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { PortraitPickerModal } from './components/PortraitPickerModal';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
   SpellFilters, 
@@ -97,6 +98,7 @@ export const App: React.FC = () => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('pf2e_theme', theme); } catch { /* A escolha permanece ativa nesta sessão. */ }
   }, [theme]);
+  const [showPortraitLibrary, setShowPortraitLibrary] = useState(false);
   const [portraitDb, setPortraitDb] = useState<PortraitDbSource>(() => getSelectedPortraitDb());
   useEffect(() => {
     setSelectedPortraitDb(portraitDb);
@@ -552,7 +554,7 @@ export const App: React.FC = () => {
           </button>
           <div className="flex items-center space-x-2">
             <BookOpen className="w-5 h-5 text-accent-text" />
-            <span className="font-bold text-sm text-white">PF2e Manager</span>
+            <span className="font-bold text-sm text-white">pf2rcharsheet</span>
             <button type="button" onClick={() => setShowSettings(true)} className="p-1.5 rounded-lg text-text-secondary hover:text-white hover:bg-elevated transition-colors" title={t('settings.title')} aria-label={t('settings.open')}>
               <Settings className="w-4 h-4" />
             </button>
@@ -631,6 +633,7 @@ export const App: React.FC = () => {
 
             {/* Middle Nav Icons */}
             <div className="space-y-2 flex flex-col items-center">
+              <button type="button" onClick={() => { setShowPortraitLibrary(true); setIsMobileMenuOpen(false); }} title={t('portrait.library')} aria-label={t('portrait.library')} className="p-2.5 rounded-xl text-text-secondary hover:text-white hover:bg-elevated"><ImageIcon className="w-4 h-4" /></button>
               <button
                 onClick={() => { setActiveTab('levels'); setIsMobileMenuOpen(false); }}
                 className={`p-2.5 rounded-xl transition-all ${
@@ -725,7 +728,7 @@ export const App: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <h1 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5 truncate">
-                    PF2e Manager <span className="text-accent-text font-light">| {t('app.remaster')}</span>
+                    pf2rcharsheet <span className="text-accent-text font-light">| {t('app.remaster')}</span>
                   </h1>
                   <p className="text-xs text-text-muted truncate">{t('app.subtitle')}</p>
                 </div>
@@ -1035,6 +1038,7 @@ export const App: React.FC = () => {
                   <PawPrint className="w-4 h-4 flex-shrink-0" />
                   <span className="min-w-0 line-clamp-2 leading-snug">{t('nav.creatures')}</span>
                 </button>
+                <button type="button" onClick={() => { setShowPortraitLibrary(true); setIsMobileMenuOpen(false); }} className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-base font-bold text-left text-text-secondary hover:text-white hover:bg-elevated"><ImageIcon className="w-4 h-4 flex-shrink-0" /><span>{t('portrait.library')}</span></button>
                 <button onClick={() => { setActiveTab('sources'); setIsMobileMenuOpen(false); }} className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-base font-bold transition-all text-left ${activeTab === 'sources' ? 'bg-accent text-black shadow-md' : 'text-text-secondary hover:text-white hover:bg-elevated'}`}>
                   <Database className="w-4 h-4 flex-shrink-0" />
                   <span className="min-w-0 line-clamp-2 leading-snug">{t('sources.title')}</span>
@@ -1053,7 +1057,7 @@ export const App: React.FC = () => {
             </nav>
 
             {/* Database Footer Status */}
-            <div className="p-3 border-t border-border-strong bg-canvas space-y-1">
+            <div className="flex items-center gap-4 p-3 border-t border-border-strong bg-canvas">
               <div className="flex items-center space-x-2 text-xs text-text-secondary">
                 <Database className="w-3.5 h-3.5 text-status-success flex-shrink-0" />
                 <span className="font-semibold text-white">pf2e.db</span>
@@ -1099,6 +1103,7 @@ export const App: React.FC = () => {
             <CharacterCreatorView
               allowExtraAttributes={extraAttributesOption}
               onGuardChange={onGuardChange}
+              onCancel={() => setActiveTab('levels')}
               onNavigateToLevels={() => {
                 setLevelsInitialTab('progression');
                 setActiveTab('levels');
@@ -1295,6 +1300,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Spell Detail Modal with Icon Picker */}
+      {showPortraitLibrary && <PortraitPickerModal libraryMode onSelect={() => {}} onClose={() => setShowPortraitLibrary(false)} />}
       {spellEditor && <CatalogEditorModal kind="spell" entry={spellEditor.spell} onClose={() => setSpellEditor(null)} onSaved={() => { setSpellEditor(null); refreshSpellCatalog(); }} />}
       {spellDelete && <ConfirmDialog title={t('catalogEditor.deleteSpell')} message={t('catalogEditor.deleteConfirm', { name: spellDelete.name })} variant="danger" confirmLabel={t('common.remove')} onCancel={() => { setSelectedSpell(spellDelete); setSpellDelete(null); }} onConfirm={() => { void removeSpell(); }} />}
       {selectedSpell && (

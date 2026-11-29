@@ -195,6 +195,7 @@ export const SpellDetailModal: React.FC<SpellDetailModalProps> = ({
               {/* Traditions */}
               {traditions.map((trad) => (
                 <span key={trad} className="pf-trait pf-trait-tradition">
+                  <img src={`/assets/icons/magic-traditions/${trad.toLowerCase()}.webp`} alt="" className="inline-block w-4 h-4 object-cover rounded-full mr-1 align-middle" />
                   {trad}
                 </span>
               ))}

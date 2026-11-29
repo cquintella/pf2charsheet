@@ -121,6 +121,7 @@ export type PathbuilderFeatTuple = [
 ];
 
 export interface PathbuilderBuild {
+  pf2charsheet?: { annotations?: string; skillAnnotations?: string };
   name: string;
   class: string;
   dualClass: string | null;
@@ -209,6 +210,8 @@ export interface ExportCharacterJsonInput {
   selectedClass: ClassItem | null;
   subclass: string;
   consciousMindName?: string;
+  annotations?: string;
+  skillAnnotations?: string;
   charState: Partial<CharacterABCState>;
   currentAttributes: Record<AttributeKey, number>;
   appearance: CharacterAppearance;
@@ -504,6 +507,7 @@ function buildPathbuilderExport(input: ExportCharacterJsonInput): PathbuilderExp
   return {
     success: true,
     build: {
+      pf2charsheet: { annotations: input.annotations || '', skillAnnotations: input.skillAnnotations || '' },
       name: input.name || 'Character',
       class: input.selectedClass?.name || '',
       dualClass: null,
@@ -975,6 +979,8 @@ async function importPathbuilderBuild(build: Partial<PathbuilderBuild>): Promise
       freeArchetype: false,
       portrait: '',
       companions,
+      annotations: typeof build.pf2charsheet?.annotations === 'string' ? build.pf2charsheet.annotations : '',
+      skillAnnotations: typeof build.pf2charsheet?.skillAnnotations === 'string' ? build.pf2charsheet.skillAnnotations : '',
       visionOverride,
       visionRange: '',
       senses: '',

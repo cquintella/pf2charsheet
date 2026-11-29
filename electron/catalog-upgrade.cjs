@@ -10,6 +10,9 @@ const CARRY = [
   { table: 'feats', where: "id LIKE 'custom-%'" },
   { table: 'spells', where: "id LIKE 'custom-%'" },
   { table: 'equipment', where: "id LIKE 'custom-%'" },
+  // Creatures created in the compendium editor. Bundled creatures such as `custom-tigone`
+  // also start with `custom-`, so the narrower prefix keeps their new version from the package.
+  { table: 'animals', where: "id LIKE 'custom-creature-%'" },
 ];
 
 function hasTable(db, table) {

@@ -217,6 +217,7 @@ export const SpellTableView: React.FC<SpellTableViewProps> = ({
                   <div className="flex flex-wrap gap-1">
                     {traditions.map((trad) => (
                       <span key={trad} className="text-xs font-medium uppercase px-1.5 py-0.5 rounded bg-elevated text-status-info">
+                        <img src={`/assets/icons/magic-traditions/${trad.toLowerCase()}.webp`} alt="" className="inline-block w-4 h-4 object-cover rounded-full mr-1 align-middle" />
                         {trad}
                       </span>
                     ))}

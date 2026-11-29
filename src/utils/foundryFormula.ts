@@ -160,6 +160,23 @@ function formatDamageBody(body: string, ctx: FormulaContext): string {
     exprPart = exprPart.slice(0, trailingTypes.index).trim();
   }
 
+  // Foundry may wrap the entire damage expression, e.g. (ceil(@actor.level/2)d4).
+  // Remove only parentheses enclosing the whole expression, not the dice count alone.
+  while (exprPart.startsWith('(') && exprPart.endsWith(')')) {
+    let depth = 0;
+    let closesEarly = false;
+    for (let index = 0; index < exprPart.length; index++) {
+      if (exprPart[index] === '(') depth++;
+      else if (exprPart[index] === ')') depth--;
+      if (depth < 0 || (depth === 0 && index < exprPart.length - 1)) {
+        closesEarly = true;
+        break;
+      }
+    }
+    if (closesEarly || depth !== 0) break;
+    exprPart = exprPart.slice(1, -1).trim();
+  }
+
   // Case 1: Dice expression like "(ceil(@item.rank / 2))d4" or "(2*@item.rank)d6+4"
   const diceMatch = exprPart.match(/^(.+?)(d\d+.*)$/i);
   if (diceMatch) {
@@ -190,11 +207,55 @@ function formatTemplateBody(body: string): string {
   return body.replace(/\|/g, ' ');
 }
 
+/** Presents inline Foundry commands as text; never executes commands or rolls dice. */
+export class FoundryInlineCommandRenderer {
+  constructor(private readonly context: FormulaContext, private readonly asHtml: boolean) {}
+
+  render(text: string): string {
+    let result = '';
+    let index = 0;
+    while (index < text.length) {
+      if (!text.startsWith('[[', index)) { result += text[index++]; continue; }
+      const bracket = readBracketContent(text, index);
+      if (!bracket || !bracket.content.startsWith('[') || !bracket.content.endsWith(']')) {
+        result += text[index++];
+        continue;
+      }
+      const body = bracket.content.slice(1, -1).trim();
+      const label = text.slice(bracket.endIdx).match(/^\{([^}]+)\}/);
+      const end = bracket.endIdx + (label?.[0].length ?? 0);
+      const display = label?.[1] ?? this.describe(body);
+      if (display === null) result += text.slice(index, end);
+      else result += this.asHtml
+        ? `<strong class="text-accent-text">${display.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</strong>`
+        : display;
+      index = end;
+    }
+    return result;
+  }
+
+  private describe(body: string): string | null {
+    const action = body.match(/^\/act\s+([a-z-]+)(?:\s|$)/i);
+    if (action) {
+      const name = action[1].replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+      const skill = body.match(/\bskill=([a-z-]+)/i)?.[1];
+      return skill ? `${name} (${skill.replace(/\b\w/g, letter => letter.toUpperCase())})` : name;
+    }
+    const roll = body.match(/^\/(?:r|roll|gmr|gmroll|br|blindroll)\s+(.+)$/i);
+    if (roll) {
+      const [formula, ...notes] = roll[1].split('#');
+      const rendered = formatDamageBody(formula.trim(), this.context);
+      return notes.length ? `${rendered} (${notes.join('#').trim()})` : rendered;
+    }
+    return null;
+  }
+}
+
 export function formatFoundryInlineTokens(text: string, ctx: FormulaContext = {}, asHtml = true): string {
   if (!text) return '';
 
   // First handle tags that have an explicit {label}
-  let out = text
+  let out = new FoundryInlineCommandRenderer(ctx, asHtml).render(text)
     .replace(/@UUID\[[^\]]+\]\{([^}]+)\}/g, (_, label) =>
       asHtml ? `<strong class="text-accent-text">${label}</strong>` : label
     )

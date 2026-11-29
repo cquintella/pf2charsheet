@@ -19,6 +19,9 @@ execFileSync(process.execPath, [path.join(rootDir, 'scripts/import-custom-creatu
 execFileSync(process.execPath, [path.join(rootDir, 'scripts/import-satori.cjs'), `--db=${cleanDb}`], { stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(rootDir, 'scripts/import-psionic-heritages.cjs'), `--db=${cleanDb}`], { stdio: 'inherit' });
 
+execFileSync(process.execPath, [path.join(rootDir, 'scripts/import-dark-sun-elf.cjs'), `--db=${cleanDb}`], { stdio: 'inherit' });
+execFileSync(process.execPath, [path.join(rootDir, 'scripts/import-dark-sun-mul.cjs'), `--db=${cleanDb}`], { stdio: 'inherit' });
+
 const db = new DatabaseSync(cleanDb);
 db.exec('DELETE FROM characters; DELETE FROM spellbooks; VACUUM;');
 const charCount = db.prepare('SELECT count(*) AS count FROM characters').get().count;

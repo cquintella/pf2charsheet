@@ -1,3 +1,4 @@
+import { PortraitPluginInstaller } from './PortraitPluginInstaller';
 import React, { useRef } from 'react';
 import { Image as ImageIcon, Trash2, Upload, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
@@ -113,6 +114,7 @@ export const GeneralSettingsFields: React.FC<GeneralSettingsFieldsProps> = ({
         <option value="original">{t('settings.databaseLanguage.original')}</option>
       </select>
     </div>
+    <PortraitPluginInstaller t={t} onInstalled={() => onPortraitDbChange?.('portraitdb')} />
     {(onHpModeChange || onPortraitDbChange) && (
       <div className="border-t border-border-strong pt-4 space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wider text-text-secondary">{t('settings.gameOptions')}</h3>

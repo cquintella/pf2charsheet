@@ -17,6 +17,26 @@ function tempCatalog(source = CATALOG) {
   return { dir, dbPath: path.join(dir, 'pf2e.db'), cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
+/**
+ * Loads a src/utils TypeScript module (and its relative src/utils imports) without a
+ * bundler. Type-only imports are elided by the transpiler.
+ */
+function loadTsUtil(name, cache = new Map()) {
+  if (cache.has(name)) return cache.get(name);
+  const ts = require('typescript');
+  const vm = require('node:vm');
+  const exports = {};
+  cache.set(name, exports);
+  const source = fs.readFileSync(path.join(ROOT, 'src/utils', `${name}.ts`), 'utf8');
+  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const localRequire = (request) => {
+    if (!request.startsWith('./')) throw new Error(`Unexpected import ${request}`);
+    return loadTsUtil(request.slice(2), cache);
+  };
+  vm.runInNewContext(output, { exports, require: localRequire });
+  return exports;
+}
+
 /** Minimal JSON client bound to a running server. */
 function client(port) {
   const base = `http://127.0.0.1:${port}`;
@@ -33,4 +53,4 @@ function client(port) {
   };
 }
 
-module.exports = { ROOT, CATALOG, BUNDLED, skipNoCatalog, skipNoBundled, tempCatalog, client };
+module.exports = { ROOT, CATALOG, BUNDLED, skipNoCatalog, skipNoBundled, tempCatalog, client, loadTsUtil };

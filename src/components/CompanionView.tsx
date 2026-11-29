@@ -409,6 +409,17 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ companions, charac
                     ))}
                   </div>
                 </div>
+
+                <label className="block bg-surface border border-border-subtle rounded-xl p-3 space-y-2">
+                  <span className="block text-sm font-bold text-text-primary">{t('companion.annotations')}</span>
+                  <textarea
+                    rows={6}
+                    value={comp.notes ?? ''}
+                    onChange={event => updateOne(comp.id, { notes: event.target.value })}
+                    className="w-full resize-y bg-inset border border-border-strong rounded-lg p-3 text-sm text-text-primary focus:border-accent focus:outline-none"
+                  />
+                  <span className="block text-xs text-text-secondary">{t('companion.annotationsHint')}</span>
+                </label>
               </div>
             );
           })}

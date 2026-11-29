@@ -8,9 +8,10 @@ import {
   SpellItem,
   Spellbook,
 } from '../types/pf2e';
-import { fetchFeatById, fetchSpellbookById, fetchSpellbooks, fetchSpells } from '../services/api';
+import { fetchFeatById, fetchSpellById, fetchSpellbookById, fetchSpellbooks, fetchSpells } from '../services/api';
 import { cleanDescriptionHtml, getProficiencyBonus } from '../utils/formatters';
-import { parseConsciousMindCantrips, psychicSlotsForLevel } from '../utils/psychic';
+import { parseConsciousMindCantrips } from '../utils/psychic';
+import { spellSlotsForClass } from '../utils/spellcasting';
 import { ProficiencySelector } from './ProficiencySelector';
 import { SpellDetailModal } from './SpellDetailModal';
 import { useI18n } from '../i18n/I18nContext';
@@ -29,23 +30,8 @@ const CLASS_SPELLCASTING_DEFAULTS: Record<string, { tradition: string; ability: 
   magus: { tradition: 'arcane', ability: 'int' },
   summoner: { tradition: 'arcane', ability: 'cha' },
   animist: { tradition: 'divine', ability: 'wis' },
+  necromancer: { tradition: 'occult', ability: 'int' },
 };
-
-export function standardSlotsForLevel(level: number): Record<number, number> {
-  const slots: Record<number, number> = {};
-  const maxRank = Math.min(10, Math.ceil(level / 2));
-  for (let r = 1; r <= maxRank; r++) {
-    const unlockLvl = r * 2 - 1;
-    if (r === 10) {
-      slots[r] = level >= 19 ? 1 : 0;
-    } else if (level >= unlockLvl + 2) {
-      slots[r] = 3;
-    } else {
-      slots[r] = 2;
-    }
-  }
-  return slots;
-}
 
 export function deriveDefaultSpellcasting(
   selectedClass: ClassItem | null,
@@ -56,10 +42,6 @@ export function deriveDefaultSpellcasting(
   let defaultTradition = '';
 
   if (selectedClass) {
-    try {
-      const sys = JSON.parse(selectedClass.system_json || '{}') as { spellcasting?: number };
-      isCaster = typeof sys.spellcasting === 'number' && sys.spellcasting > 0;
-    } catch { /* ignore */ }
     const slug = (selectedClass.slug || selectedClass.name || '').toLowerCase().trim();
     const mapped = CLASS_SPELLCASTING_DEFAULTS[slug];
     if (mapped) {
@@ -77,7 +59,7 @@ export function deriveDefaultSpellcasting(
     tradition: defaultTradition,
     ability: defaultAbility,
     proficiency,
-    slotsMax: isCaster ? ((selectedClass?.slug || selectedClass?.name || '').toLowerCase() === 'psychic' ? psychicSlotsForLevel(level) : standardSlotsForLevel(level)) : {},
+    slotsMax: isCaster ? spellSlotsForClass(selectedClass?.slug || selectedClass?.name || '', level) : {},
     slotsUsed: {},
     signatureSpells: [],
   };
@@ -88,12 +70,15 @@ interface Props {
   attributes: Record<AttributeKey, number>;
   level: number;
   isPsychic?: boolean;
+  spellcastingClass?: string;
   /** Selected conscious mind feat id for Psychic characters. */
   consciousMindId?: string;
   /** Learned feats with the `amp` trait up to the active level. */
   ampFeats?: FeatSelectionRecord[];
   focusPoints?: number;
   maxFocusPoints?: number;
+  /** Focus spells granted by the selected druid orders. */
+  orderSpellIds?: string[];
   onSpendFocusPoint?: () => void;
   /** The class fixes the spellcasting attribute (e.g. psychic subconscious mind). */
   abilityLocked?: boolean;
@@ -107,10 +92,12 @@ export const SpellsSheetTab: React.FC<Props> = ({
   attributes,
   level,
   isPsychic = false,
+  spellcastingClass = '',
   consciousMindId = '',
   ampFeats = [],
   focusPoints = 0,
   maxFocusPoints = 0,
+  orderSpellIds = [],
   onSpendFocusPoint,
   abilityLocked = false,
   conditionPenalty = 0,
@@ -122,6 +109,15 @@ export const SpellsSheetTab: React.FC<Props> = ({
   const [psiCantripNames, setPsiCantripNames] = useState<string[]>([]);
   const [psiCantripSpells, setPsiCantripSpells] = useState<Record<string, SpellItem>>({});
   const [selectedPsiSpell, setSelectedPsiSpell] = useState<SpellItem | null>(null);
+  const [orderSpells, setOrderSpells] = useState<SpellItem[]>([]);
+  const [selectedOrderSpell, setSelectedOrderSpell] = useState<SpellItem | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all(orderSpellIds.map(id => fetchSpellById(id).catch(() => null)))
+      .then(spells => { if (active) setOrderSpells(spells.filter((spell): spell is SpellItem => spell !== null)); });
+    return () => { active = false; };
+  }, [orderSpellIds.join(',')]);
 
   useEffect(() => {
     let active = true;
@@ -307,7 +303,7 @@ export const SpellsSheetTab: React.FC<Props> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => onChange({ ...spellcasting, slotsMax: isPsychic ? psychicSlotsForLevel(level) : standardSlotsForLevel(level), slotsUsed: {} })}
+              onClick={() => onChange({ ...spellcasting, slotsMax: spellSlotsForClass(spellcastingClass, level), slotsUsed: {} })}
               className="px-2.5 py-1 rounded-lg bg-elevated hover:bg-control border border-border-strong text-xs font-bold text-accent-text transition-colors"
             >
               {t('sheet.spells.autoSlots', { level })}
@@ -461,6 +457,24 @@ export const SpellsSheetTab: React.FC<Props> = ({
         )}
       </div>
 
+      {orderSpells.length > 0 && (
+        <div className="bg-inset border border-border-strong rounded-xl p-4 space-y-3">
+          <h4 className="text-xs font-black uppercase text-text-secondary tracking-wider flex items-center gap-1.5">
+            <Sparkles className="w-4 h-4 text-accent-text" />
+            <span>{t('sheet.spells.orderSpells')}</span>
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+            {orderSpells.map(spell => (
+              <button key={spell.id} type="button" onClick={() => setSelectedOrderSpell(spell)}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-surface border border-border-subtle hover:border-accent/60 text-left text-xs transition-colors">
+                <span className="font-semibold text-white truncate">{spell.name}</span>
+                <span className="text-[11px] font-bold text-accent-text uppercase shrink-0">{t('sheet.spells.rankLabel', { rank: spell.rank })}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Psychic Psi Cantrips & Amps */}
       {isPsychic && (
         <div className="bg-inset border border-border-strong rounded-xl p-4 space-y-3">
@@ -541,6 +555,9 @@ export const SpellsSheetTab: React.FC<Props> = ({
           characterLevel={level}
           onClose={() => setSelectedPsiSpell(null)}
         />
+      )}
+      {selectedOrderSpell && (
+        <SpellDetailModal spell={selectedOrderSpell} characterLevel={level} onClose={() => setSelectedOrderSpell(null)} />
       )}
     </div>
   );

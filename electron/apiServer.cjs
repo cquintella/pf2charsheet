@@ -194,7 +194,7 @@ function openUserDb(SQL, userDbPath, catalogDb) {
   return userDb;
 }
 
-async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir }) {
+async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir, dataDir = path.dirname(dbPath) }) {
   const initSqlJs = require('sql.js');
   const wasmPath = resolveSqlJsWasmPath();
   const SQL = await initSqlJs({
@@ -208,11 +208,13 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir }) {
   db.prepare("CREATE TABLE IF NOT EXISTS sources (name TEXT PRIMARY KEY COLLATE NOCASE, edition TEXT NOT NULL DEFAULT '')").run();
   if (!db.prepare('PRAGMA table_info(sources)').all().some(column => column.name === 'edition')) db.prepare("ALTER TABLE sources ADD COLUMN edition TEXT NOT NULL DEFAULT ''").run();
 
-  const server = http.createServer((req, res) => {
+  const portraits = new (require('./portrait-package.cjs').PortraitPackage)(dataDir);
+  const server = http.createServer(async (req, res) => {
     const parsedUrl = url.parse(req.url || '/', true);
     // url.parse() returns the legacy Url object, which has no searchParams.
     parsedUrl.searchParams = new URLSearchParams(parsedUrl.search || "");
     let pathname = parsedUrl.pathname || '/';
+    if (await portraits.handle(req, res, pathname)) return;
     try {
       pathname = decodeURIComponent(pathname);
     } catch {
@@ -334,6 +336,25 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir }) {
       } catch (err) {
         return sendJson(res, { error: err.message }, 500);
       }
+    }
+
+    if (pathname === '/api/creatures' && (method === 'POST' || method === 'PUT' || method === 'DELETE')) {
+      readJsonBody(req).then(data => {
+        try {
+          if (method === 'DELETE') {
+            db.prepare('DELETE FROM animals WHERE id = ?').run(String(data.id || ''));
+            return sendJson(res, { success: true });
+          }
+          const name = String(data.name || '').trim();
+          if (!name) return sendJson(res, { error: 'Nome obrigatório' }, 400);
+          const id = method === 'PUT' ? String(data.id || '') : `custom-creature-${require('node:crypto').randomUUID()}`;
+          if (!id) return sendJson(res, { error: 'ID obrigatório' }, 400);
+          const values = [name, String(data.slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-')), Number(data.level) || 0, String(data.size || 'med'), JSON.stringify(Array.isArray(data.traits) ? data.traits : JSON.parse(data.traits || '[]')), String(data.rarity || 'common'), Number(data.hp) || 0, Number(data.ac) || 10, Number(data.fortitude) || 0, Number(data.reflex) || 0, Number(data.will) || 0, Number(data.perception) || 0, Number(data.speed) || 25, String(data.senses || ''), String(data.img || ''), String(data.source || 'Custom'), String(data.description || ''), JSON.stringify(typeof data.system_json === 'string' ? JSON.parse(data.system_json) : data.system_json || {})];
+          db.prepare('INSERT INTO animals (id,name,slug,level,size,traits,rarity,hp,ac,fortitude,reflex,will,perception,speed,senses,img,source,description,system_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,slug=excluded.slug,level=excluded.level,size=excluded.size,traits=excluded.traits,rarity=excluded.rarity,hp=excluded.hp,ac=excluded.ac,fortitude=excluded.fortitude,reflex=excluded.reflex,will=excluded.will,perception=excluded.perception,speed=excluded.speed,senses=excluded.senses,img=excluded.img,source=excluded.source,description=excluded.description,system_json=excluded.system_json').run(id, ...values);
+          return sendJson(res, { success: true, id });
+        } catch (err) { return sendJson(res, { error: err.message }, 500); }
+      }).catch(() => sendJson(res, { error: 'JSON inválido' }, 400));
+      return;
     }
 
     // BACKGROUNDS ENDPOINT
@@ -674,9 +695,9 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir }) {
         if (rank !== undefined && rank !== '' && rank !== 'all') {
           const r = parseInt(String(rank), 10);
           if (r === 0) {
-            conditions.push("s.traits LIKE '%\"cantrip\"%'");
+            conditions.push("(s.category = 'cantrip' OR s.traits LIKE '%\"cantrip\"%')");
           } else {
-            conditions.push('s.rank = ?');
+            conditions.push("s.rank = ? AND COALESCE(s.category, '') <> 'cantrip' AND COALESCE(s.traits, '[]') NOT LIKE '%\"cantrip\"%'");
             params.push(r);
           }
         }
@@ -860,7 +881,7 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir }) {
     if (pathname === '/api/portraitdb/plugin' && method === 'GET') {
       const projectRoot = path.resolve(__dirname, '..');
       try {
-        return sendJson(res, getPortraitPlugin(projectRoot));
+        return sendJson(res, getPortraitPlugin(projectRoot, dataDir));
       } catch (err) {
         return sendJson(res, { error: err.message }, 500);
       }
@@ -869,15 +890,15 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir }) {
       const projectRoot = path.resolve(__dirname, '..');
       if (method === 'GET') {
         try {
-          return sendJson(res, listCustomPortraits(projectRoot));
+          return sendJson(res, listCustomPortraits(projectRoot, dataDir));
         } catch (err) {
           return sendJson(res, { error: err.message }, 500);
         }
       }
       if (method === 'POST') {
-        readBody().then((data) => {
+        readJsonBody(req).then((data) => {
           try {
-            const entry = addCustomPortrait(projectRoot, data);
+            const entry = addCustomPortrait(projectRoot, data, dataDir);
             return sendJson(res, { success: true, item: entry }, 201);
           } catch (err) {
             return sendJson(res, { error: err.message }, 400);

@@ -14,6 +14,10 @@ export function skillName(t: TranslateFn, skill: SkillKey): string {
   return t(`skill.${skill}`);
 }
 
+export function skillDescription(t: TranslateFn, skill: SkillKey): string {
+  return t(`skill.${skill}.desc`);
+}
+
 export function proficiencyName(t: TranslateFn, rank: ProficiencyRank): string {
   return t(`prof.${rank}`);
 }

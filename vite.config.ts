@@ -7,7 +7,10 @@ import fs from 'fs';
 import featStore from './electron/feat-store.cjs';
 import catalogStore from './electron/catalog-store.cjs';
 import sourceStore from './electron/source-store.cjs';
-import portraitStore from './electron/portrait-store.cjs';
+import { createRequire } from 'node:module';
+const portraitRequire = createRequire(path.join(import.meta.dirname, 'package.json'));
+const portraitStore = portraitRequire('./electron/portrait-store.cjs');
+const portraitPackage = portraitRequire('./electron/portrait-package.cjs');
 
 function sqlitePlugin() {
   let db: any = null;
@@ -20,9 +23,12 @@ function sqlitePlugin() {
       db.exec("CREATE TABLE IF NOT EXISTS sources (name TEXT PRIMARY KEY COLLATE NOCASE, edition TEXT NOT NULL DEFAULT '')");
       if (!db.prepare('PRAGMA table_info(sources)').all().some((column: { name: string }) => column.name === 'edition')) db.exec("ALTER TABLE sources ADD COLUMN edition TEXT NOT NULL DEFAULT ''");
 
-      server.middlewares.use((req: any, res: any, next: any) => {
+      const portraitDataDir = path.join(import.meta.dirname, '.local-data');
+      const portraitPackages = new portraitPackage.PortraitPackage(portraitDataDir);
+      server.middlewares.use(async (req: any, res: any, next: any) => {
         const parsedUrl = url.parse(req.url, true);
         const pathname = parsedUrl.pathname || '';
+        if (await portraitPackages.handle(req, res, pathname)) return;
         const method = req.method;
 
         const readBody = () => new Promise<any>((resolve, reject) => {
@@ -556,9 +562,9 @@ function sqlitePlugin() {
             if (rank !== undefined && rank !== '' && rank !== 'all') {
               const r = parseInt(rank, 10);
               if (r === 0) {
-                conditions.push("s.traits LIKE '%\"cantrip\"%'");
+                conditions.push("(s.category = 'cantrip' OR s.traits LIKE '%\"cantrip\"%')");
               } else {
-                conditions.push('s.rank = ?');
+                conditions.push("s.rank = ? AND COALESCE(s.category, '') <> 'cantrip' AND COALESCE(s.traits, '[]') NOT LIKE '%\"cantrip\"%'");
                 params.push(r);
               }
             }
@@ -868,7 +874,7 @@ function sqlitePlugin() {
         if (pathname === '/api/portraitdb/plugin' && method === 'GET') {
           try {
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify(portraitStore.getPortraitPlugin(import.meta.dirname)));
+            res.end(JSON.stringify(portraitStore.getPortraitPlugin(import.meta.dirname, portraitDataDir)));
           } catch (err: any) {
             res.statusCode = 500;
             res.end(JSON.stringify({ error: err.message }));
@@ -879,7 +885,7 @@ function sqlitePlugin() {
           if (method === 'GET') {
             try {
               res.setHeader('Content-Type', 'application/json');
-              res.end(JSON.stringify(portraitStore.listCustomPortraits(import.meta.dirname)));
+              res.end(JSON.stringify(portraitStore.listCustomPortraits(import.meta.dirname, portraitDataDir)));
             } catch (err: any) {
               res.statusCode = 500;
               res.end(JSON.stringify({ error: err.message }));
@@ -889,7 +895,7 @@ function sqlitePlugin() {
           if (method === 'POST') {
             readBody().then((data) => {
               try {
-                const entry = portraitStore.addCustomPortrait(import.meta.dirname, data);
+                const entry = portraitStore.addCustomPortrait(import.meta.dirname, data, portraitDataDir);
                 res.statusCode = 201;
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify({ success: true, item: entry }));

@@ -30,6 +30,7 @@ import {
   SKILL_INFO
 } from '../utils/formatters';
 import { CharacterDetails } from '../utils/characterDetails';
+import { CharacterAnnotations } from '../utils/characterAnnotations';
 import { ProgressionChoiceCatalog } from '../utils/progressionChoices';
 import { computeInitialSkillBudget, deriveDefaultLoreSkills } from '../utils/skills';
 import { hasSkilledHumanSkill, isVersatileHeritage } from '../utils/heritage';
@@ -42,7 +43,7 @@ import { PsychicMindSelector } from './PsychicMindSelector';
 import { getCharacterPortrait, resolvePortraitSrc } from '../utils/portrait';
 import { PSYCHIC_MIND_ATTRIBUTES } from '../utils/psychic';
 import { MessageKey } from '../i18n/Translator';
-import { attributeName, attributeShort, skillName, proficiencyWithBonus, signed, toProficiencyRank } from '../i18n/gameTerms';
+import { attributeName, attributeShort, skillName, skillDescription, proficiencyWithBonus, signed, toProficiencyRank } from '../i18n/gameTerms';
 import { 
   User, 
   Shield, 
@@ -100,6 +101,7 @@ const INITIAL_CHARACTER_STATE: CharacterABCState = {
 interface CharacterCreatorViewProps {
   allowExtraAttributes?: boolean;
   onNavigateToLevels?: () => void;
+  onCancel?: () => void;
   onCharacterSaved?: (savedId: string) => void;
   onGuardChange?: (guard: SheetGuard | null) => void;
 }
@@ -107,6 +109,7 @@ interface CharacterCreatorViewProps {
 export const CharacterCreatorView: React.FC<CharacterCreatorViewProps> = ({
   allowExtraAttributes = false,
   onNavigateToLevels,
+  onCancel,
   onCharacterSaved,
   onGuardChange
 }) => {
@@ -122,6 +125,7 @@ export const CharacterCreatorView: React.FC<CharacterCreatorViewProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [showPendingChoices, setShowPendingChoices] = useState(false);
+  const [selectedSkillDetail, setSelectedSkillDetail] = useState<SkillKey | null>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [dialogState, setDialogState] = useState<{
     title: string;
@@ -535,16 +539,19 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
 
   const subclassEffects = useMemo(() => parseOrderRules(selectedSubclass), [selectedSubclass]);
 
+  const hasCompletedABC = !!charState.ancestry && !!charState.background && !!charState.selectedClass && !needsDruidicOrder;
+
   const skillBudget = useMemo(() => {
     const base = computeInitialSkillBudget(charState.background, charState.selectedClass, calculatedAttributes.int.mod);
-    const skilledBonus = hasSkilledHumanSkill(charState.heritage) ? 1 : 0;
+    const skilledBonus = charState.selectedClass && hasSkilledHumanSkill(charState.heritage) ? 1 : 0;
     const autoTrained = subclassEffects.skill && !base.autoTrained.includes(subclassEffects.skill)
       ? [...base.autoTrained, subclassEffects.skill]
       : base.autoTrained;
+    const orderOverlapBonus = charState.selectedClass && subclassEffects.skill && base.autoTrained.includes(subclassEffects.skill) ? 1 : 0;
     return {
       ...base,
       autoTrained,
-      freeBudget: base.freeBudget + skilledBonus + (subclassEffects.skill && base.autoTrained.includes(subclassEffects.skill) ? 1 : 0),
+      freeBudget: charState.selectedClass ? base.freeBudget + skilledBonus + orderOverlapBonus : 0,
     };
   }, [charState.background, charState.selectedClass, charState.heritage, calculatedAttributes.int.mod, subclassEffects.skill]);
 
@@ -592,6 +599,7 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
   }
 
   const toggleCreatorSkill = (skill: SkillKey) => {
+    if (!hasCompletedABC) return;
     if (skillBudget.autoTrained.includes(skill)) return;
     const isSelected = effectiveSelectedSkills.includes(skill);
     const updated = isSelected
@@ -642,6 +650,9 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
       };
 
       const previous = editingId && loadedCharacter.current?.id === editingId ? JSON.parse(loadedCharacter.current.data_json || '{}') : null;
+      const annotations: string = await new CharacterAnnotations(fetchFeatById).withDruidAnathema(
+        typeof previous?.annotations === 'string' ? previous.annotations : '', charState.selectedClass
+      );
       const payload = {
         ...(editingId ? { id: editingId } : {}),
         name: charState.name || t('creator.unnamedHero'),
@@ -656,6 +667,7 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
           charState: nextCharState,
           portrait,
           ...savedSheetDetails,
+          annotations,
           baseAttributes: previous && !previous.charState?.level1FreeBoosts ? previous.baseAttributes : baseAttributes,
           calculatedAttributes: previous && !previous.charState?.level1FreeBoosts ? previous.calculatedAttributes : calculatedAttributes,
           derivedStats: previous && !previous.charState?.level1FreeBoosts ? previous.derivedStats : derivedStats,
@@ -814,9 +826,6 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
       <div className="bg-surface border border-border-strong rounded-2xl p-4 shadow-xl">
         <div className="flex flex-col md:flex-row items-center justify-between gap-4 pb-3 border-b border-border-strong">
           <div className="flex items-center space-x-3 w-full md:w-auto">
-            <div className="w-10 h-10 rounded-xl bg-control border border-accent/40 flex items-center justify-center text-accent-text font-bold">
-              <User className="w-5 h-5" />
-            </div>
             <div>
               <div className="flex items-center space-x-2">
                 <input
@@ -897,12 +906,23 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
       {/* Wizard Steps Navigation Bar */}
       <div className="flex items-center justify-between bg-surface border border-border-strong rounded-2xl p-2 overflow-x-auto">
         <div className="flex items-center space-x-1 sm:space-x-2">
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="p-2 rounded-xl text-text-secondary hover:text-status-danger hover:bg-status-danger-bg/40 transition-colors flex-shrink-0"
+              title={t('common.cancel')}
+              aria-label={t('common.cancel')}
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
           {[
             { num: 1, label: t('creator.step.ancestry'), icon: Sparkles, done: !!charState.ancestry },
             { num: 2, label: t('creator.step.background'), icon: BookOpen, done: !!charState.background },
             { num: 3, label: t('creator.step.class'), icon: Award, done: !!charState.selectedClass && !needsDruidicOrder },
             { num: 4, label: t('creator.step.freeBoosts'), icon: CheckCircle2, done: charState.level1FreeBoosts.length === 4 },
-            { num: 5, label: t('creator.step.skills'), icon: Award, done: !!charState.selectedClass && effectiveSelectedSkills.length === skillBudget.freeBudget },
+            { num: 5, label: t('creator.step.skills'), icon: Award, done: hasCompletedABC && effectiveSelectedSkills.length === skillBudget.freeBudget },
             { num: 6, label: t('creator.step.summary'), icon: User, done: false }
           ].map(step => (
             <button
@@ -1316,7 +1336,7 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
                 </div>
 
                 {/* Description Preview */}
-                <div className="text-base text-text-secondary bg-canvas p-3 rounded-xl border border-border-strong max-h-32 overflow-y-auto leading-relaxed">
+                <div className="text-base text-text-secondary bg-canvas p-3 rounded-xl border border-border-strong max-h-[166px] overflow-y-auto leading-relaxed">
                   <p>{cleanSnippetText(charState.ancestry.description)}</p>
                 </div>
 
@@ -1830,7 +1850,7 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
 
       {/* STEP 5: PERÍCIAS INICIAIS (SKILLS) */}
       {currentStep === 5 && (
-        <div className="bg-surface border border-border-strong rounded-2xl p-6 max-w-4xl mx-auto space-y-6">
+        <div className="bg-surface border border-border-strong rounded-2xl p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-border-strong">
             <div>
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -1838,17 +1858,17 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
                 <span>{t('creator.skillsTitle')}</span>
               </h2>
               <p className="text-xs text-text-secondary mt-1">
-                {charState.selectedClass
+                {hasCompletedABC
                   ? t('creator.skillsHint', {
                       count: skillBudget.freeBudget,
                       base: skillBudget.classAdditional,
                       int: signed(calculatedAttributes.int.mod),
                       overlap: skillBudget.overlapCount > 0 ? t('creator.skillsOverlapNote', { count: skillBudget.overlapCount }) : ''
                     })
-                  : t('creator.skillsNeedClass')}
+                  : t('creator.skillsNeedABC')}
               </p>
             </div>
-            {charState.selectedClass && (
+            {hasCompletedABC && (
               <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border self-start sm:self-center tabular-nums ${
                 effectiveSelectedSkills.length === skillBudget.freeBudget
                   ? 'bg-status-success-bg text-status-success border-status-success-border'
@@ -1884,7 +1904,7 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
               const isTrained = isAuto || isChosen;
               const attrMod = calculatedAttributes[info.attribute].mod;
               const previewTotal = attrMod + (isTrained ? 3 : 0);
-              const disabled = isAuto || (!isChosen && effectiveSelectedSkills.length >= skillBudget.freeBudget);
+              const disabled = !hasCompletedABC || isAuto || (!isChosen && effectiveSelectedSkills.length >= skillBudget.freeBudget);
 
               const sourceLabel = isFromBg && isFromClass
                 ? t('creator.skillsSourceBoth')
@@ -1895,24 +1915,31 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
                 : null;
 
               return (
-                <button
+                <div
                   key={skill}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => toggleCreatorSkill(skill)}
+                  onClick={() => { if (!disabled) toggleCreatorSkill(skill); }}
                   className={`p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-2 ${
                     isAuto
                       ? 'bg-status-success-bg/50 border-status-success-border text-white cursor-default'
                       : isChosen
-                      ? 'bg-elevated border-accent text-white shadow-sm'
+                      ? 'bg-elevated border-accent text-white shadow-sm cursor-pointer'
                       : disabled
                       ? 'bg-inset/60 border-border-subtle text-text-muted opacity-60 cursor-not-allowed'
-                      : 'bg-inset border-border-subtle text-text-secondary hover:border-border-strong hover:text-white'
+                      : 'bg-inset border-border-subtle text-text-secondary hover:border-border-strong hover:text-white cursor-pointer'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold truncate">{skillName(t, skill)}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedSkillDetail(skill);
+                        }}
+                        className="text-xs font-bold truncate text-left hover:text-accent-text hover:underline cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent rounded"
+                      >
+                        {skillName(t, skill)}
+                      </button>
                     </div>
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <span className="text-xs text-text-muted uppercase">{attributeShort(t, info.attribute)}</span>
@@ -1937,7 +1964,7 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
                       {isTrained && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                     </div>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -2266,6 +2293,16 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
             setShowPendingChoices(false);
             void saveAndOpenProgression();
           }}
+        />
+      )}
+      {selectedSkillDetail && (
+        <ConfirmDialog
+          title={`${skillName(t, selectedSkillDetail)} (${attributeShort(t, SKILL_INFO[selectedSkillDetail].attribute)})`}
+          message={skillDescription(t, selectedSkillDetail)}
+          variant="alert"
+          confirmLabel={t('common.close')}
+          onCancel={() => setSelectedSkillDetail(null)}
+          onConfirm={() => setSelectedSkillDetail(null)}
         />
       )}
       {dialogState && (

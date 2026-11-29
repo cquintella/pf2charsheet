@@ -83,6 +83,7 @@ export function resolvePf2eIcon(img: string | undefined, defaultIcon: string = '
 
 const CUSTOM_CLASS_ICONS: Record<string, string> = {
   necromancer: '/assets/icons/classes/necromancer.svg',
+  psychic: '/assets/icons/classes/psychic.webp',
 };
 
 export function resolveClassIcon(cls: { name?: string; slug?: string; img?: string }): string {

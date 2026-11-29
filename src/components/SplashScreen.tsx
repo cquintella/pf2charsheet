@@ -25,7 +25,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone, durationMs =
   return (
     <div
       role="status"
-      aria-label="PF2ECharSheet v10.1.0"
+      aria-label="pf2rcharsheet v10.2.0"
       className={`fixed inset-0 z-[120] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 transition-opacity duration-400 ${
         fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
@@ -33,14 +33,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onDone, durationMs =
       <div className="relative w-full max-w-4xl rounded-2xl overflow-hidden border border-accent/50 shadow-2xl bg-black">
         <img
           src={bannerSrc}
-          alt="PF2ECharSheet"
+          alt="pf2rcharsheet"
           className="w-full h-auto block object-cover select-none"
         />
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent pt-14 pb-4 px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1">
             <p className="text-sm font-bold text-white tracking-wide">
               by <span className="text-accent-text">cquintella</span>
-              <span className="ml-2 text-xs font-semibold text-text-secondary">v10.1.0</span>
+              <span className="ml-2 text-xs font-semibold text-text-secondary">v10.2.0</span>
             </p>
             <a
               href="https://github.com/cquintella/pf2charsheet"

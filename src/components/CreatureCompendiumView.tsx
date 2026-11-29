@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CreatureItem } from '../types/pf2e';
-import { fetchCreatures } from '../services/api';
+import { fetchCreatures, saveCreature, deleteCreature } from '../services/api';
 import { useI18n } from '../i18n/I18nContext';
 import { rarityLabel } from '../i18n/gameTerms';
 import { cleanDescriptionHtml, cleanSnippetText, resolvePf2eIcon } from '../utils/formatters';
@@ -15,6 +15,7 @@ import {
   Search,
   Shield,
   X,
+  Plus, Pencil, Trash2, Camera,
 } from 'lucide-react';
 
 const SIZES = ['tiny', 'sm', 'med', 'lg', 'huge', 'grg'] as const;
@@ -49,6 +50,14 @@ export const CreatureCompendiumView: React.FC<{ activeCharacterName?: string; on
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selected, setSelected] = useState<CreatureItem | null>(null);
+  const [editing, setEditing] = useState<CreatureItem | null>(null);
+  const [form, setForm] = useState<Partial<CreatureItem>>({});
+  const [saving, setSaving] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const startForm = (creature?: CreatureItem) => { setPhotoError(''); setEditing(creature || null); setForm(creature ? { ...creature, traits: parseTraits(creature.traits).join(', ') } : { name: '', level: 0, size: 'med', traits: '', rarity: 'common', hp: 0, ac: 10, fortitude: 0, reflex: 0, will: 0, perception: 0, speed: 25, senses: '', img: '', source: '', description: '', system_json: '{}' }); };
+  const persistForm = async () => { setSaving(true); try { await saveCreature({ ...form, traits: JSON.stringify(String(form.traits || '').split(',').map(value => value.trim()).filter(Boolean)) }, editing?.id); setForm({}); setEditing(null); setSelected(null); setOffset(0); const data = await fetchCreatures({ search, letter, level, size, rarity, limit: 48, offset: 0 }); setCreatures(data.creatures); setTotal(data.total); } catch { setPhotoError(t('creatures.saveError')); } finally { setSaving(false); } };
 
   const detailRef = useRef<HTMLDivElement>(null);
   useModalFocus(detailRef, () => setSelected(null), Boolean(selected));
@@ -78,7 +87,7 @@ export const CreatureCompendiumView: React.FC<{ activeCharacterName?: string; on
           if (active && !isAppend) {
             setCreatures([]);
             setTotal(0);
-            setErrorMsg(err instanceof Error ? err.message : 'Erro ao carregar criaturas');
+            setErrorMsg(err instanceof Error ? err.message : t('creatures.loadError'));
           }
         })
         .finally(() => {
@@ -116,6 +125,7 @@ export const CreatureCompendiumView: React.FC<{ activeCharacterName?: string; on
             <p className="text-xs text-text-secondary">{t('creatures.subtitle', { total })}</p>
           </div>
         </div>
+        <button type="button" onClick={() => startForm()} className="px-4 py-2 rounded-lg bg-accent text-accent-contrast font-semibold flex items-center gap-2"><Plus className="w-4 h-4"/>{t('creatures.add')}</button>
       </div>
 
       {/* Filters */}
@@ -143,7 +153,7 @@ export const CreatureCompendiumView: React.FC<{ activeCharacterName?: string; on
           <select value={size} onChange={(e) => { setSize(e.target.value); setOffset(0); }} className={`${controlClass} w-full`}>
             <option value="all">{t('creatures.allSizes')}</option>
             {SIZES.map((sz) => (
-              <option key={sz} value={sz}>{sz.toUpperCase()}</option>
+              <option key={sz} value={sz}>{t(`creatures.size.${sz}`)}</option>
             ))}
           </select>
         </div>
@@ -315,7 +325,7 @@ export const CreatureCompendiumView: React.FC<{ activeCharacterName?: string; on
                     {selected.name}
                   </h3>
                   <p className="text-xs text-accent-text font-bold">
-                    {t('common.level', { level: selected.level })} • {(selected.size || 'med').toUpperCase()}{selected.rarity ? ` • ${rarityLabel(t, selected.rarity)}` : ''}
+                    {t('common.level', { level: selected.level })} • {t(`creatures.size.${SIZES.find(value => value === selected.size) || 'med'}`)}{selected.rarity ? ` • ${rarityLabel(t, selected.rarity)}` : ''}
                   </p>
                 </div>
               </div>
@@ -328,6 +338,7 @@ export const CreatureCompendiumView: React.FC<{ activeCharacterName?: string; on
                 <X className="w-5 h-5" />
               </button>
             </div>
+            <div className="flex flex-wrap gap-2"><button type="button" onClick={() => startForm(selected)} className="px-3 py-2 rounded-lg bg-elevated border border-border-strong flex gap-2"><Camera className="w-4 h-4"/>{t('creatures.changePhoto')}</button><button type="button" onClick={() => startForm(selected)} className="px-3 py-2 rounded-lg bg-elevated border border-border-strong flex gap-2"><Pencil className="w-4 h-4"/>{t('creatures.edit')}</button><button type="button" onClick={async () => { if (window.confirm(t('creatures.deleteConfirm', { name: selected.name }))) { await deleteCreature(selected.id); setSelected(null); setOffset(0); const data = await fetchCreatures({ search, letter, level, size, rarity, limit: 48 }); setCreatures(data.creatures); setTotal(data.total); } }} className="px-3 py-2 rounded-lg text-status-danger bg-elevated border border-border-strong flex gap-2"><Trash2 className="w-4 h-4"/>{t('creatures.delete')}</button></div>
 
             <div className="flex flex-wrap gap-1.5">
               {parseTraits(selected.traits).map((tr) => (
@@ -396,6 +407,32 @@ export const CreatureCompendiumView: React.FC<{ activeCharacterName?: string; on
             <div className="flex items-center justify-between pt-2 border-t border-border-strong">
               <span className="text-xs text-text-muted">{selected.source || ''}</span>
             </div>
+          </div>
+        </div>
+      )}
+      {form.name !== undefined && (editing || !selected) && (
+        <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4" onClick={() => setForm({})}>
+          <div className="bg-surface border border-border-strong rounded-2xl p-5 w-full max-w-2xl max-h-[90vh] overflow-auto space-y-3" onClick={event => event.stopPropagation()}>
+            <h3 className="text-xl font-bold">{t(editing ? 'creatures.editTitle' : 'creatures.add')}</h3>
+            <div className="grid grid-cols-2 gap-3">{(['name','level','size','rarity','hp','ac','fortitude','reflex','will','perception','speed','senses','source','traits'] as const).map(key => <label key={key} className="text-sm text-text-secondary">{t(`creatures.field.${key}`)}{key === 'size' ? <select value={form.size} onChange={event => setForm(previous => ({ ...previous, size: event.target.value }))} className={`${controlClass} w-full`}>{SIZES.map(value => <option key={value} value={value}>{t(`creatures.size.${value}`)}</option>)}</select> : key === 'rarity' ? <select value={form.rarity} onChange={event => setForm(previous => ({ ...previous, rarity: event.target.value as CreatureItem['rarity'] }))} className={`${controlClass} w-full`}>{RARITIES.map(value => <option key={value} value={value}>{rarityLabel(t, value)}</option>)}</select> : <input value={String(form[key] ?? '')} onChange={event => setForm(prev => ({ ...prev, [key]: ['level','hp','ac','fortitude','reflex','will','perception','speed'].includes(key) ? Number(event.target.value) : event.target.value }))} className={`${controlClass} w-full`} />}</label>)}</div>
+            <input ref={photoInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label={t('creatures.changePhoto')} onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              setPhotoError('');
+              if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) { setPhotoError(t('creatures.photoError')); return; }
+              setReadingPhoto(true);
+              const reader = new FileReader();
+              reader.onload = () => { const image = reader.result; if (typeof image === 'string') setForm(previous => ({ ...previous, img: image })); setReadingPhoto(false); };
+              reader.onerror = () => { setPhotoError(t('creatures.photoError')); setReadingPhoto(false); };
+              reader.readAsDataURL(file);
+            }} />
+            <button type="button" disabled={readingPhoto || saving} onClick={() => photoInput.current?.click()} className="px-4 py-2 rounded-lg bg-elevated border border-border-strong flex items-center gap-2"><Camera className="w-4 h-4" />{t('creatures.changePhoto')}</button>
+            <p className="text-xs text-text-secondary">{t('creatures.photoHint')}</p>
+            {photoError && <p role="alert" className="text-status-danger">{photoError}</p>}
+            {form.img && <img src={String(form.img).startsWith('/') ? String(form.img) : resolvePf2eIcon(String(form.img))} alt={t('creatures.photoPreview')} className="w-24 h-24 object-contain" onError={event => { (event.currentTarget as HTMLImageElement).src = '/assets/icons/default-icons/mystery-man.svg'; }} />}
+            <label className="block text-sm text-text-secondary">{t('creatures.description')}<textarea value={String(form.description || '')} onChange={event => setForm(prev => ({ ...prev, description: event.target.value }))} className={`${controlClass} w-full`} /></label>
+            <div className="flex justify-end gap-2"><button onClick={() => { setForm({}); setEditing(null); }} className="px-4 py-2">{t('common.cancel')}</button><button disabled={saving || readingPhoto} onClick={() => void persistForm()} className="px-4 py-2 rounded-lg bg-accent text-accent-contrast">{t(saving ? 'common.saving' : 'common.save')}</button></div>
           </div>
         </div>
       )}

@@ -260,6 +260,16 @@ export async function fetchCreatures(filters: {
   return res.json();
 }
 
+export async function saveCreature(creature: Partial<CreatureItem>, id?: string): Promise<void> {
+  const res = await fetch('/api/creatures', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...creature, id }) });
+  if (!res.ok) throw new Error('Falha ao salvar criatura');
+}
+
+export async function deleteCreature(id: string): Promise<void> {
+  const res = await fetch('/api/creatures', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+  if (!res.ok) throw new Error('Falha ao apagar criatura');
+}
+
 export async function fetchBackgrounds(): Promise<BackgroundItem[]> {
   const res = await fetch('/api/backgrounds');
   if (!res.ok) throw new Error('Falha ao obter antecedentes');
@@ -322,6 +332,7 @@ export interface PortraitDbEntry {
 }
 
 export interface PortraitPluginResponse {
+  version?: string;
   available: boolean;
   id: string;
   label: string;

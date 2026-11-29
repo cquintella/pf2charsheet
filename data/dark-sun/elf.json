@@ -1,0 +1,403 @@
+{
+  "source": "Dark Sun — user-provided Elf material, pp. 43–48",
+  "notes": [
+    "TODO: Confirm publication title and edition.",
+    "TODO: Confirm action costs for Desert Stealth, Elf Step, Avenge Ally, Universal Knowledge and Greater Thri-Kreen Slayer; action symbols were not included in the supplied text.",
+    "TODO: Conditional bonuses, innate spells, Elven Resilience and heritage dedication selection are catalogued in descriptions; the application does not automatically apply all of these rules."
+  ],
+  "ancestry": {
+    "name": "Dark Sun Elf",
+    "slug": "dark-sun-elf",
+    "hp": 6,
+    "size": "med",
+    "speed": 30,
+    "vision": "low-light-vision",
+    "traits": [
+      "elf",
+      "humanoid"
+    ],
+    "description": "The elves of Athas are long-limbed sprinters who lead lives of thievery, raiding, trading, and warfare. As members of tribes that wander the sun-scorched lands, elves usually make a living as traders and herders and rarely stay in one place for long. Each of the city-states hosts an Elven Market — a never-ending bazaar where the elves (and others who deal in goods of dubious origin) sell their wares. Most elf tribes make a living through herding, but merchants and raiders also ply the desert roads. Elf culture, while savage, is also rich and diverse. They have turned celebrating into an art form, and elf song and dance is some of the most beautiful and captivating in all of Athas.",
+    "features": [
+      {
+        "name": "Low-Light Vision",
+        "description": "You can see in dim light as though it were bright light, so you ignore the concealed condition due to dim light."
+      },
+      {
+        "name": "Elven Resilience",
+        "description": "You live under the desert's blazing heat, gaining incredible resilience to warm environments. You gain fire resistance equal to half your level (minimum 1), and environmental heat effects are one step less extreme for you (incredible heat becomes extreme, extreme heat becomes severe, and so on)."
+      }
+    ],
+    "sections": [
+      {
+        "title": "Elves of Athas",
+        "description": "THEY RUN ACROSS THE BURNING SANDS LIKE whirling dust sweeps across the baked dunes and parched steppes of the Tyr Region. By day they are untamed winds, blowing hot gusts of chaos from one end of the Tablelands to the other. By night they are swift shadows, always in motion, dancing beneath the light of Athas's twin moons. They are the elves of Athas, and the twisted path they trace over the landscape is fast, furious, and more than a little dangerous."
+      },
+      {
+        "title": "Savage Beauty",
+        "description": "Elves stand between 6 and 7 feet tall, with slender yet muscular builds. They have deeply etched features, with skin that has been made rugged by the baking sun and the scouring sand. Unlike the elves of other worlds, the elves of Athas are not pale-skinned, delicate beings. Their pigmentation is as varied as the flesh of other races and as affected by the rays of the sun. They grow no facial or body hair, but the locks atop their heads come in all colors — from sun-bleached blond to red and brown to darkest black. Elves prefer to dress in garb designed to protect them from the desert and the elements but also to showcase their tribal customs and traditions. Some also incorporate plunder from raids to enrich their native dress. Song and dance play a major part in elven life, and the music they produce is captivating and seductive to non-elves."
+      },
+      {
+        "title": "Natural Wanderers",
+        "description": "Elves are tireless desert rovers forged in the desert — burned dark by the sun, toughened by the swirling sand, and given strength and speed by the constant wind. There's no racial unity among them. Within a given tribe, all elves are brethren, but outsiders —even other elves— are regarded as potential enemies. thievery, raiding, trading, lands, elves usually make r long. Each of the city-states and others who deal in d raiders also ply the desert y have turned celebrating into ul and captivating in all of Outsiders can be accepted and perhaps even become friends, but trust takes time to develop, and it is often associated with tests and great sacrifice. Elves crave free, open spaces in which to run, so elven slaves wither in captivity if they can't escape, a practice they always strive for, when captured. Travelers often see whole tribes running swiftly and with great endurance across the sandy wastes. Only rarely will an elf ride a crodlu or a kank as mount. To do so is dishonorable unless ill or gravely wounded. The custom of the elves is to keep up or be left behind, so those unworthy of following the elf runs are not considered to be strong and useful to the tribe."
+      },
+      {
+        "title": "Indolent and Unscrupulous",
+        "description": "Most Athasians consider elves lazy and deceitful. It's true that many elves dislike hard work and prefer to live in the moment, avoiding unpleasant tasks and drudgery. If work can wait for even another moment, then it will. For an elf, the future is a dark, deadly place, so it strives to make every moment as enjoyable and full as possible. They also enjoy taking advantage of, steal from, lie to, or misdirect outsiders, not out of malice so much as a desire to separate the gullible from their items of value. Still, elves do work. In some ways, they work harder than members of other races. While they detest hard labor and will never voluntarily set out to construct anything more durable than a tent or small hut, they will spend hours on end haggling and negotiating with potential customers. When it's important to maintain a valuable trading relationship, elves honor their word and barter in good faith. But the moment they perceive an opportunity that is too good to pass up, they abandon their previous deals."
+      },
+      {
+        "title": "Elf Names",
+        "description": "Names are very important to elves, and they take a great deal of time and care before selecting one. Much thought goes into the selection of names, and tribal leaders consider naming young runners as one of their most solemn duties. Elven names are derived from two sources, the name of their tribe, and a given name based upon the elven tradition of a child's first interesting thing while learning to run. While this might seem an easy task, tribal leaders watch for occurrences that are both significant and that fit the child's personality, for traditions hold that names help shape the elves they are given to. With the proper name, a young elf can grow to become a great elf. With the wrong name, the same elf will disappear in the wastes. Some childhood names are changed because of extraordinary actions undertaken during a youth's rites of passage, but such changes do not happen very often. Male Names: Abyuuk, Botuu, Coraanu, Dukkoti, Eevuu, Galek, Haaku, Ikan, Jaarati, Kathak, Lobuu, Mutami, Nuuko, Quaar, Radurak, Sorak, Traako. Female Names:      Alaa, Areela, Celba, Deryssa, Ekee, Elas, Enala, Esylk, Grissi, Guuta, Hukaa, Ittee, Jeila, Katza, Keelorr, Nuuta, Nysia, Tala, Utaa, Yalana. Tribe Names:      Clearwater, Night Runner, Shadow, Silt Stalker, Silver Hand, Sky Singer, Swiftwing, Water Hunter, Wind Dancer."
+      }
+    ]
+  },
+  "heritages": [
+    {
+      "name": "Deep Desert Elf",
+      "description": "Your innate connection to the desert makes you adept at moving across sand. You can ignore difficult terrain and uneven terrain caused by rubble or sand in the desert. In addition, when you use the Acrobatics skill to Balance on narrow surfaces or uneven ground made of sand, you aren't off-guard, and when you roll a success at one of these Acrobatics checks, you get a critical success instead."
+    },
+    {
+      "name": "Moonless Elf",
+      "description": "You have traveled countless hours in the dark of night. You gain darkvision."
+    },
+    {
+      "name": "Seer Elf",
+      "description": "You have an inborn ability to detect and understand magical phenomena. You can cast the detect magic cantrip as an arcane innate spell at will. A cantrip is heightened to a spell rank equal to half your level rounded up. In addition, you gain a +1 circumstance bonus to checks to Identify Magic and to Decipher Writing of a magical nature. These skill actions typically use the Arcana, Nature, Occultism, or Religion skill."
+    },
+    {
+      "name": "Well Traveled Elf",
+      "description": "In your journeys, you've dabbled in many paths and many styles. Choose a class other than your own. You gain the multiclass dedication feat for that class, even though you don't meet its level prerequisite. You must still meet its other prerequisites to gain the feat."
+    },
+    {
+      "name": "Whisper Elf",
+      "description": "Your ears are finely tuned, able to detect even the slightest whispers of sound. You gain a +2 circumstance bonus when using the Seek action to find hidden or undetected creatures within 30 feet of you. When you target an opponent that is concealed from you or hidden from you, reduce the DC of the flat check to 3 for a concealed target or 9 for a hidden one. This benefit doesn’t apply if you can’t hear or if the creature is incapable of making sound (for example, if it’s affected by a silence spell)."
+    }
+  ],
+  "feats": [
+    {
+      "name": "Ancient Blooded",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "Your elven magic manifests as a simple arcane spell, even if you aren’t formally trained in magic. Choose one cantrip from the arcane spell list. You can cast this cantrip as an arcane innate spell at will. A cantrip is heightened to a spell rank equal to half your level rounded up."
+    },
+    {
+      "name": "Cultivated Knowledge",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You have accumulated a vast array of knowledge through your travels. During your daily preparations, you can reflect upon your journeys to gain the trained proficiency rank in one skill of your choice. This proficiency lasts until you prepare again. Since this proficiency is temporary, you can’t use it as a prerequisite for a skill increase or a permanent character option like a feat."
+    },
+    {
+      "name": "Cultivated Linguistics",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "Over your travels, you've studied many languages. During your daily preparations, you can recede into old memories to become fluent in one common language or one other language you have access to. You know this language until you prepare again. Since this knowledge is temporary, you can't use it as a prerequisite for a permanent character option."
+    },
+    {
+      "name": "Desertcraft",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You have an innate familiarity with desert areas. When in a desert or rocky badlands, if you roll a critical failure on a Survival skill check to Sense Direction, Subsist, or Cover Tracks, you get a failure instead, and if you roll a success, you get a critical success instead."
+    },
+    {
+      "name": "Elemental Wrath",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You are so attuned to the land that you can call forth a bolt of energy from your surroundings. When you gain this feat, select acid, cold, electricity, or fire. You can call to the land to cast the caustic blast cantrip as an innate primal spell at will, except the spell has only verbal components and deals the type of damage you chose instead of acid damage; the spell gains the trait appropriate to its damage instead of the acid trait. A cantrip is heightened to a spell rank equal to half your level rounded up."
+    },
+    {
+      "name": "Elf Run",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You lead by example and can help others push themselves beyond their normal limits. When Hustling in an elven group during exploration mode, your elven group can Hustle for up to 20 additional minutes, to a maximum of the amount of time the character with the highest Constitution modifier could Hustle alone."
+    },
+    {
+      "name": "Elven Aloofness",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "As much as you might care for them, you've come to terms with the ephemeral nature of non-elves, and it makes their threats feel less troublesome. If a non-elf rolls a failure on a check to Coerce you using Intimidation, it gets a critical failure instead (and thus can't try to Coerce you again for 1 week). When a non-elf attempts to Demoralize you, you become temporarily immune for 1 day, instead of 10 minutes."
+    },
+    {
+      "name": "Elven Lore",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You’ve studied traditional elven arts, learning about arcane magic and the world around you. You gain the trained proficiency rank in Arcana and Nature. If you would automatically become trained in one of those skills (from your background or class, for example), you instead become trained in a skill of your choice. You also gain the Additional Lore general feat for Elf Lore."
+    },
+    {
+      "name": "Elven Verve",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You can shake off flesh-numbing magic of all kinds. You gain a +1 circumstance bonus to saves against effects that would impose the immobilized, paralyzed, or slowed conditions. When you would be immobilized, paralyzed, or slowed for at least 2 rounds, reduce that duration by 1 round."
+    },
+    {
+      "name": "Elven Weapon Familiarity",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You favor bows and other elegant weapons. You gain access to all uncommon weapons with the elf trait. You have familiarity with weapons with the elf trait plus longbows, composite longbows, sabres, shortbows, and composite shortbows—for the purposes of proficiency, you treat any of these that are martial weapons as simple weapons and any that are advanced weapons as martial weapons. At 5th level, whenever you get a critical hit with one of these weapons, you get its critical specialization effect."
+    },
+    {
+      "name": "Know Your Own",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You've spent countless hours listening to the stories of elves on Athas and are a studied expert in your people's ways. If you critically fail a check to Recall Knowledge about elves, elven society, or elven history, you get a failure instead."
+    },
+    {
+      "name": "Nimble Elf",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "Your muscles are tightly honed. Your Speed increases by 5 feet."
+    },
+    {
+      "name": "Share Thoughts",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You have developed psychic link to communicate with other elves without speaking, though this habit that is often uncomfortable to observers. You can cast mindlink as an innate occult spell once per day, but you can target only other elves or half-elves."
+    },
+    {
+      "name": "Thri-Kreen Slayer",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You gain a +1 circumstance bonus to damage with weapons and unarmed attacks against kreen. If your attack would deal more than one weapon die of damage (as is common at higher levels than 1st), the bonus is equal to the number of weapon dice or unarmed attack dice."
+    },
+    {
+      "name": "Unwavering Mien",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "Your psychic control and meditations allow you to resist external influences upon your consciousness. Whenever you are affected by a mental effect that lasts at least 2 rounds, you can reduce the duration by 1 round. You still require natural sleep, but you treat your saving throws against effects that would cause you to fall asleep as one degree of success better. This protects only against sleep effects, not against other forms of falling unconscious."
+    },
+    {
+      "name": "Wildborn Magic",
+      "level": 1,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You have learned to access the primal magic provided by spirits of the land. Choose one cantrip from the primal spell list. You can cast this cantrip as an innate primal spell at will. A cantrip is heightened to a spell rank equal to half your level rounded up."
+    },
+    {
+      "name": "Cultured Patience",
+      "level": 5,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You work at a pace born from working with hundreds of non-elves that enhances your thoroughness. You can voluntarily spend twice as much time as normal on a Perception check or skill check to gain a +2 circumstance bonus to that check. You also don't treat a natural 1 as worse than usual on these checks; you get a critical failure only if your result is 10 lower than the DC. For example, you could get these benefits if you spent 2 actions to Seek, which normally takes 1 action. You can get these benefits during exploration by taking twice as long exploring as normal, or in downtime by spending twice as much downtime. The GM might determine a situation doesn't grant you a benefit if a delay would be directly counterproductive to your success, such as a tense negotiation with an impatient creature."
+    },
+    {
+      "name": "Defiance Unto Death",
+      "level": 5,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You loathe templars and their controlling magic, and you’ve been trained to be willing to die rather than give into mental manipulation. If you would start your turn confused, controlled, or fleeing due to a failed Will save, you can attempt a Will save against the same DC; on a success, you become paralyzed until your next turn, rather than act against your will."
+    },
+    {
+      "name": "Desert Stealth",
+      "level": 5,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [
+        "expert in Stealth"
+      ],
+      "description": "Requirements You are in a desert or rocky badland environment near an environmental feature that would allow you to Take Cover. You are skilled at quickly hiding behind bits of rocky terrain or desert plants. You Take Cover and then use that cover to Hide."
+    },
+    {
+      "name": "Elven Instincts",
+      "level": 5,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "Your senses let you react rapidly. You gain a +2 circumstance bonus to Perception checks made as initiative rolls. Additionally, if your initiative roll result is tied with that of an opponent, you go first, regardless of whether you rolled Perception or not."
+    },
+    {
+      "name": "Elven Suspicion",
+      "level": 5,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "Elves have seen elven tribes rise and fall, often at the hands of outside forces. As a result, they have developed a wariness of others who might seek to influence or control them. You've been trained to resist such manipulation, gaining a +2 circumstance bonus to saving throws against effects that would make you controlled, such as dominate, and to Perception checks to Sense Motive when trying to determine if a creature is under the influence of such an effect. When you roll a success on a saving throw against such an effect, you get a critical success instead."
+    },
+    {
+      "name": "Martial Experience",
+      "level": 5,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You've crossed blades with a wide variety of foes wielding a wide variety of weapons, and you've learned the basics of fighting with nearly any of them. When wielding a weapon, you aren't proficient with, treat your level as your proficiency bonus. At 11th level, you become trained in all weapons."
+    },
+    {
+      "name": "Wildborn Adept",
+      "level": 5,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [
+        "Wildborn Magic"
+      ],
+      "description": "The whispers of the spirits of the land grant you more diverse access to simple primal magic. You can cast light, tangle vine and vitality lash, as innate primal spells at will. If you chose one of those spells with Wildborn Magic, you can select a new spell for Wildborn Magic."
+    },
+    {
+      "name": "Arcane Acumen",
+      "level": 9,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [
+        "at least one innate spell gained from an elf ancestry feat"
+      ],
+      "description": "The arcane magic you possess grows in power and complexity. Choose one common 2nd-rank spell from the same tradition as an innate spell you previously gained from another elf ancestry feat (from the arcane list if you have Ancient Blooded, for example). You can cast that spell as an innate spell once per day, using the same tradition as the list you chose the spell from. Your magic is adaptable. By spending 1 day of downtime, you can change the spell you chose to a different common 2nd-rank spell from the same tradition."
+    },
+    {
+      "name": "Brightness Seeker",
+      "level": 9,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "Once per day, you can spend 10 minutes studying your surroundings in search of omens related to a particular course of action to cast augury as an innate occult spell. Unless the result of the augury was “nothing,” you gain the following reaction for the next 30 minutes: Call Upon The Brightness Trigger You attempt an attack roll, skill check, or saving throw while performing the course of action from your augury, but you haven’t rolled yet. Effect You gain a +1 status bonus to the triggering check, or a +2 status bonus if the result of the augury was “woe” and you proceeded anyway."
+    },
+    {
+      "name": "Elf Step",
+      "level": 9,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "You move in a graceful dance, and even your steps are broad. You Step 5 feet twice."
+    },
+    {
+      "name": "Improved Elf Run",
+      "level": 9,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [
+        "Elf Run"
+      ],
+      "description": "You know how to get the most effort out of your allies during travel. When Hustling in a group during exploration mode, your group can Hustle for as long as the member who could Hustle longest on their own, plus an additional 20 minutes beyond that."
+    },
+    {
+      "name": "Polished Knowledge",
+      "level": 9,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [
+        "Cultivated Knowledge"
+      ],
+      "description": "You’ve continued to refine the knowledge and skills you’ve gained through your travels. When you choose a skill in which to become trained with Cultivated Knowledge, you can also choose a skill in which you are already trained and become an expert in that skill. This lasts until your Cultivated Knowledge expires. When the effects of Cultivated Knowledge and Polished Knowledge expire, you can retrain one of your skill increases. The skill increase you gain from this retraining must either make you trained in the skill you chose with Cultivated Knowledge or make you an expert in the skill you chose with Polished Knowledge."
+    },
+    {
+      "name": "Sense Thoughts",
+      "level": 9,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [
+        "Share Thoughts"
+      ],
+      "description": "You have an even stronger knack for communicating psychically. You can cast mind reading as an innate occult spell once per day."
+    },
+    {
+      "name": "Avenge Ally",
+      "level": 13,
+      "traits": [
+        "elf",
+        "fortune"
+      ],
+      "prerequisites": [],
+      "description": "Frequency once every 10 minutes Requirements You are within 30 feet of an ally with the dying condition Your allies have been accepted as close friends, seeing them at death's door brings clarity to your attacks. Make a Strike. Roll twice on the attack roll and use the higher result."
+    },
+    {
+      "name": "Longrunner",
+      "level": 13,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [
+        "Improved Elf Run"
+      ],
+      "description": "You’ve perfected your Elf Run ability. While hustling in a group, your group can hustle for a number of hours equal to 1+your constitution modifier."
+    },
+    {
+      "name": "Universal Knowledge",
+      "level": 13,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [
+        "Cultivated Knowledge"
+      ],
+      "description": "Frequency once per day You’ve perfected your ability to keep up with all the skills you’ve learned over your many travels, so you’re almost never truly untrained at a skill. You reflect on your many travels, changing the skill you selected with Cultivated Knowledge (and the skill you selected with Polished Knowledge if you have that feat)."
+    },
+    {
+      "name": "Greater Thri-Kreen Slayer",
+      "level": 17,
+      "traits": [
+        "elf",
+        "mental"
+      ],
+      "prerequisites": [
+        "Thri-Kreen Slayer"
+      ],
+      "description": "Frequency once per day You can deliver a melee blow to a kreen that creates an explosion of fire to try to finish the kreen off. In addition to the normal damage from your melee Strike, you also inflict 10d6 mental damage to the kreen. The kreen can resist this additional damage with a Basic Will save against your class DC. If the kreen is slain by this strike, it explodes in a blast of psychic energy that fills a 30-foot emanation. All creatures in this area that have the kreen trait take 10d6 mental damage and must attempt a Will save against your class DC. Critical Success The kreen takes no damage. Success The kreen takes half damage. Failure The kreen takes full damage and is Stunned 1 for 1 round. Critical Failure The kreen takes full damage and is Stunned 1 for 1 minute."
+    },
+    {
+      "name": "Magic Rider",
+      "level": 17,
+      "traits": [
+        "elf"
+      ],
+      "prerequisites": [],
+      "description": "Your people used powerful magic to travel between the planes, and the remnants of that magic make such transportation easier for you. When you are the target of a teleportation spell that transports more than one person, it can affect an additional person beyond the normal limit, chosen by the caster. Additionally, when you're the target of a teleport spell, you and the other targets arrive no farther than 1 mile off target, regardless of distance traveled."
+    }
+  ]
+}

@@ -71,3 +71,28 @@ If this project helps your Pathfinder 2e table, consider supporting its developm
 
 - **Pix**: `caquintella@gmail.com` (R$ 10 suggested)
 - **PayPal**: `caquintella@gmail.com` ($2 suggested)
+
+### Installable portraitdb plugin
+
+Open **Settings → portraitdb plugin → Install or update package (.zip)**.
+Successful installation enables **portraitdb — Gallery** in navigation.
+
+The ZIP root must contain `manifest.json` with `id: "portraitdb"`, `formatVersion: 1`
+and a three-part numeric `version`, plus `portraits.json`, `LICENSE`, and `portraits/`.
+Catalog entries contain `path` (relative, starting with `portraits/`), `species`, `sex`,
+and `className`. Images may be PNG, JPEG or WebP. Limits: 512 MB ZIP, 1 GB extracted,
+20 MB per file. Scripts, symbolic links and traversal paths are rejected.
+
+Electron stores packages in `userData/plugins/portraitdb` and personal images separately
+in `userData/personal-portraits`. Vite uses `.local-data/`. Updates keep personal images
+and retain the previous package in `portraitdb-backup-*`.
+
+To build a package using Node and Python 3:
+
+```sh
+node scripts/package-portraitdb.cjs --help
+node scripts/package-portraitdb.cjs ../portraitdb 1.0.0 /path/to/LICENSE /tmp/portraitdb-1.0.0.zip
+```
+
+The packager accepts JSON or the legacy TypeScript catalog, excludes personal portraits,
+and refuses to overwrite an existing ZIP. Supply the actual image distribution license.

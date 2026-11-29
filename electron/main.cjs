@@ -40,7 +40,7 @@ async function createWindow() {
     const iconsDir = app.isPackaged
       ? path.join(distDir, 'assets/icons/spells')
       : path.resolve(__dirname, '../public/assets/icons/spells');
-    localServer = await startLocalServer({ dbPath, distDir, iconsDir });
+    localServer = await startLocalServer({ dbPath, distDir, iconsDir, dataDir: app.getPath('userData') });
     targetUrl = `http://127.0.0.1:${localServer.port}`;
   }
 

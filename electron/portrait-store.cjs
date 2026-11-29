@@ -31,8 +31,8 @@ function sortPortraits(entries) {
   );
 }
 
-function listCustomPortraits(projectRoot) {
-  const dir = resolvePortraitDbDir(projectRoot);
+function listCustomPortraits(projectRoot, dataDir) {
+  const dir = dataDir ? path.join(dataDir, 'personal-portraits') : resolvePortraitDbDir(projectRoot);
   const indexPath = customIndexFile(dir);
   if (!fs.existsSync(indexPath)) return [];
   try {
@@ -52,7 +52,7 @@ function listCustomPortraits(projectRoot) {
   }
 }
 
-function addCustomPortrait(projectRoot, payload) {
+function addCustomPortrait(projectRoot, payload, dataDir) {
   const species = typeof payload?.species === 'string' ? payload.species.trim() : '';
   const sex = typeof payload?.sex === 'string' ? payload.sex.trim() : '';
   const dataUrl = typeof payload?.dataUrl === 'string' ? payload.dataUrl.trim() : '';
@@ -68,7 +68,7 @@ function addCustomPortrait(projectRoot, payload) {
 
   const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
   const buffer = Buffer.from(match[2], 'base64');
-  const portraitDbDir = resolvePortraitDbDir(projectRoot);
+  const portraitDbDir = dataDir ? path.join(dataDir, 'personal-portraits') : resolvePortraitDbDir(projectRoot);
   const speciesSlug = slugifySegment(species);
   const sexSlug = slugifySegment(sex);
   const fileName = `${speciesSlug}-${sexSlug}-${Date.now().toString(36)}.${ext}`;
@@ -78,13 +78,13 @@ function addCustomPortrait(projectRoot, payload) {
   fs.writeFileSync(path.join(targetDir, fileName), buffer);
 
   const entry = {
-    path: `/portraits/${speciesSlug}/${sexSlug}/${fileName}`,
+    path: `${dataDir ? '/personal-portraits/portraits' : '/portraits'}/${speciesSlug}/${sexSlug}/${fileName}`,
     species,
     sex,
     className: '',
   };
 
-  const existing = listCustomPortraits(projectRoot).filter((item) => item.path !== entry.path);
+  const existing = listCustomPortraits(projectRoot, dataDir).filter((item) => item.path !== entry.path);
   const organized = sortPortraits([...existing, entry]);
   fs.writeFileSync(customIndexFile(portraitDbDir), JSON.stringify(organized, null, 2));
 
@@ -128,11 +128,14 @@ function loadBuiltInFromPlugin(portraitDbDir) {
   }
 }
 
-function getPortraitPlugin(projectRoot) {
+function getPortraitPlugin(projectRoot, dataDir) {
+  const personal = dataDir ? listCustomPortraits(projectRoot, dataDir) : [];
+  const installed = dataDir ? new (require('./portrait-package.cjs').PortraitPackage)(dataDir).current() : null;
+  if (installed) return { ...installed, portraits: [...installed.portraits, ...listCustomPortraits(projectRoot), ...personal] };
   const dir = resolvePortraitDbDir(projectRoot);
   const available = fs.existsSync(dir) && fs.existsSync(path.join(dir, 'portraits'));
   if (!available) {
-    return { available: false, id: 'portraitdb', label: 'portraitdb', portraits: [] };
+    return { available: false, id: 'portraitdb', label: 'portraitdb', portraits: personal };
   }
   const builtIn = loadBuiltInFromPlugin(dir);
   const custom = listCustomPortraits(projectRoot);
@@ -140,11 +143,12 @@ function getPortraitPlugin(projectRoot) {
     available: true,
     id: 'portraitdb',
     label: 'portraitdb',
-    portraits: [...builtIn, ...custom],
+    portraits: [...builtIn, ...custom, ...personal],
   };
 }
 
 module.exports = {
+  loadBuiltInFromPlugin,
   listCustomPortraits,
   addCustomPortrait,
   getPortraitPlugin,

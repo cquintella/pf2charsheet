@@ -71,3 +71,35 @@ Se este projeto ajuda a sua mesa de Pathfinder 2e, considere apoiar o desenvolvi
 
 - **Pix**: `caquintella@gmail.com` (sugestão: R$ 10)
 - **PayPal**: `caquintella@gmail.com` (sugestão: US$ 2)
+
+### Plugin instalável portraitdb
+
+Em **Configurações → Plugin portraitdb**, escolha **Instalar ou atualizar pacote (.zip)**.
+A instalação ativa a biblioteca, acessível por **portraitdb — Galeria** na navegação.
+
+O ZIP deve conter, diretamente na raiz:
+
+- `manifest.json`: `{"id":"portraitdb","formatVersion":1,"version":"1.0.0"}`.
+- `portraits.json`: lista de objetos com `path` (relativo, começando por `portraits/`), `species`, `sex` e `className`.
+- `LICENSE`: licença de distribuição das imagens.
+- `portraits/`: imagens PNG, JPEG ou WebP referenciadas no catálogo.
+
+O formato de pacote suportado é `formatVersion: 1`. O instalador aceita ZIPs de até 512 MB,
+no máximo 1 GB descompactado e 20 MB por arquivo. Não são permitidos scripts, links simbólicos
+ou caminhos que saiam do pacote. A instalação só é ativada depois da validação e extração.
+
+Na aplicação Electron, o pacote fica em `userData/plugins/portraitdb`; os retratos pessoais
+ficam em `userData/personal-portraits`. No servidor Vite, ambos ficam em `.local-data/`.
+Atualizações preservam os retratos pessoais e mantêm a versão anterior em uma pasta
+`portraitdb-backup-*`. Pacotes usam URLs próprias, sem depender de `public/portraits`.
+
+Para gerar um ZIP, use Node e Python 3:
+
+```sh
+node scripts/package-portraitdb.cjs --help
+node scripts/package-portraitdb.cjs ../portraitdb 1.0.0 /caminho/LICENSE /tmp/portraitdb-1.0.0.zip
+```
+
+O comando aceita o catálogo JSON ou o antigo `builtInPortraits.ts`, exclui os retratos
+pessoais e não sobrescreve um ZIP existente. Forneça a licença efetiva das imagens;
+o repositório portraitdb legado não traz esse arquivo automaticamente.

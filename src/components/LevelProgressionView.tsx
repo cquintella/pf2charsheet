@@ -1,3 +1,4 @@
+import { CombatActivities } from './CombatActivities';
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { 
   AncestryItem, 
@@ -58,7 +59,8 @@ import { exportCharacterToFillablePdf } from '../utils/pf2ePdfExport';
 import { DEFAULT_SESSION_STATE, SessionState, computeConditionPenalties } from '../utils/conditions';
 import { computeInitialSkillBudget, deriveDefaultLoreSkills } from '../utils/skills';
 import { SpellsSheetTab, deriveDefaultSpellcasting } from './SpellsSheetTab';
-import { PSYCHIC_MIND_ATTRIBUTES, advancePsychicSlots, psychicSlotsForLevel } from '../utils/psychic';
+import { PSYCHIC_MIND_ATTRIBUTES } from '../utils/psychic';
+import { advanceSpellSlots, repairLegacyAutomaticSlots, spellSlotsForClass } from '../utils/spellcasting';
 import { useI18n } from '../i18n/I18nContext';
 import { TranslateFn } from '../i18n/Translator';
 import { attributeName, attributeShort, skillName, proficiencyWithBonus, proficiencyShort, proficiencyName, signed } from '../i18n/gameTerms';
@@ -105,7 +107,7 @@ interface LevelProgressionViewProps {
   onCharacterSelected?: (char: SavedCharacterRecord) => void;
   onCharactersChanged?: () => void;
   onDeleteCharacter?: (char: SavedCharacterRecord) => void;
-  initialSheetTab?: 'combat' | 'skills' | 'feats' | 'spells' | 'progression' | 'inventory' | 'companion';
+  initialSheetTab?: 'combat' | 'skills' | 'feats' | 'spells' | 'progression' | 'inventory' | 'companion' | 'annotations';
   onInitialSheetTabConsumed?: () => void;
   onOpenCharModal?: () => void;
 }
@@ -317,13 +319,15 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
   const [visionOverride, setVisionOverride] = useState<VisionType | ''>('');
   const [visionRange, setVisionRange] = useState('');
   const [senses, setSenses] = useState('');
+  const [annotations, setAnnotations] = useState<string>('');
+  const [skillAnnotations, setSkillAnnotations] = useState<string>('');
   const [languages, setLanguages] = useState('');
   const [newLanguage, setNewLanguage] = useState('');
   const [appearance, setAppearance] = useState<CharacterAppearance>(() => CharacterDetails.parseAppearance(null));
   const [xp, setXp] = useState(0);
   const [portrait, setPortrait] = useState<string | undefined>(undefined);
   const [isPortraitPickerOpen, setIsPortraitPickerOpen] = useState(false);
-  const [sheetTab, setSheetTab] = useState<'combat' | 'skills' | 'feats' | 'spells' | 'progression' | 'inventory' | 'companion'>(initialSheetTab ?? 'combat');
+  const [sheetTab, setSheetTab] = useState<'combat' | 'skills' | 'feats' | 'spells' | 'progression' | 'inventory' | 'companion' | 'annotations'>(initialSheetTab ?? 'combat');
   useEffect(() => {
     if (initialSheetTab) {
       setSheetTab(initialSheetTab);
@@ -533,6 +537,8 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
       setVisionOverride(typeof parsed.visionOverride === 'string' ? (parsed.visionOverride as VisionType | '') : '');
       setVisionRange(typeof parsed.visionRange === 'string' ? parsed.visionRange : '');
       setSenses(typeof parsed.senses === 'string' ? parsed.senses : '');
+      setAnnotations(typeof parsed.annotations === 'string' ? parsed.annotations : '');
+      setSkillAnnotations(typeof parsed.skillAnnotations === 'string' ? parsed.skillAnnotations : '');
       const cs = parsed.charState || {};
       const savedLangs = typeof parsed.languages === 'string' ? parsed.languages.trim() : '';
       setLanguages(savedLangs || parseAncestryLanguageInfo(cs.ancestry || null).fixed.join(', '));
@@ -582,8 +588,12 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
       const loadedSpellcasting = parsed.spellcasting || deriveDefaultSpellcasting(cs.selectedClass || null, rec.level || 1);
       if (psychic) {
         if (!parsed.spellcasting && (cs.classKeyAttributeChoice === 'int' || cs.classKeyAttributeChoice === 'cha')) loadedSpellcasting.ability = cs.classKeyAttributeChoice;
-        loadedSpellcasting.slotsMax = { ...psychicSlotsForLevel(rec.level || 1), ...loadedSpellcasting.slotsMax };
       }
+      const spellcastingClass: string = cs.selectedClass?.slug || cs.selectedClass?.name || '';
+      loadedSpellcasting.slotsMax = {
+        ...spellSlotsForClass(spellcastingClass, rec.level || 1),
+        ...repairLegacyAutomaticSlots(loadedSpellcasting.slotsMax || {}, rec.level || 1, spellcastingClass),
+      };
       setSpellcasting(loadedSpellcasting);
     } catch (e) {
       console.error('Erro ao carregar registro salvo:', e);
@@ -732,6 +742,20 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
       return { attributes: computeAttributesAtLevel(baseAttributes, levelData, level).mods, skills };
     }, isDruid);
   }, [choiceCatalog, levelData, initialOrder, initialOrderSkill, initialTrainedSkills, baseAttributes, isDruid]);
+  const orderSpellIds = useMemo(() => {
+    if (!isDruid) return [];
+    const descriptions = [initialOrder?.item.description || ''];
+    for (const choices of choiceResolution?.choices.values() || []) {
+      for (const choice of choices) {
+        if (choice.kind === 'order' && choice.selection) descriptions.push(choice.selection.description || '');
+      }
+    }
+    const ids = descriptions.flatMap(description => Array.from(
+      description.matchAll(/@UUID\[Compendium\.pf2e\.spells-srd\.Item\.([A-Za-z0-9]+)\]/g),
+      match => match[1],
+    ));
+    return Array.from(new Set(ids));
+  }, [isDruid, initialOrder, choiceResolution]);
 
   const levelsForSave = useMemo(() => {
     if (!choiceResolution) return levelData;
@@ -1119,8 +1143,18 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
       });
     }
 
+    for (const grant of choiceResolution?.grants || []) {
+      if (!groups.class.some(entry => entry.feat?.featId === grant.feat.featId)) {
+        groups.class.push({
+          level: grant.level,
+          slot: { id: `grant:${grant.slot}`, title: t('sheet.choiceGrants', { feat: grant.feat.featName }), category: 'class', maxLevel: grant.level },
+          feat: grant.feat,
+        });
+      }
+    }
+    groups.class.sort((left, right) => left.level - right.level);
     return groups;
-  }, [selectedClass, selectedHeritage, levelData, effectiveFreeArchetype, t]);
+  }, [selectedClass, selectedHeritage, levelData, effectiveFreeArchetype, choiceResolution, t]);
 
   const pendingChoicesCount = useMemo(() => {
     let missing = 0;
@@ -1588,7 +1622,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
   const effectiveVision: VisionType = visionOverride || ancestryVision;
 
   const snapshot = (level: number = currentLevel) => JSON.stringify({
-    charId, charName, level, portrait, companions, visionOverride, visionRange, senses, languages, appearance, xp, selectedAncestry, selectedHeritage, selectedBackground, selectedClass, subclass, psychicConsciousMind, baseAttributes,
+    charId, charName, level, portrait, companions, visionOverride, visionRange, senses, languages, annotations, skillAnnotations, appearance, xp, selectedAncestry, selectedHeritage, selectedBackground, selectedClass, subclass, psychicConsciousMind, baseAttributes,
     initialTrainedSkills: [...initialTrainedSkills].sort(), loreSkills, spellcasting, freeArchetype, inventory, strikes, session,
     levelData: Object.fromEntries(Object.entries(levelData).map(([key, data]) => [key, {
       ...data, feats: Object.fromEntries(Object.entries(data.feats || {}).map(([slot, feat]) => {
@@ -1643,6 +1677,8 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
           visionOverride,
           visionRange,
           senses,
+          annotations,
+          skillAnnotations,
           languages,
           appearance,
           xp,
@@ -1693,7 +1729,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
   const handleLevelUp = async () => {
     if (currentLevel >= 20) return;
     const nextLvl = currentLevel + 1;
-    if ((selectedClass?.slug || selectedClass?.name || '').toLowerCase() === 'psychic') setSpellcasting(previous => ({ ...previous, slotsMax: advancePsychicSlots(previous.slotsMax, currentLevel, nextLvl) }));
+    setSpellcasting(previous => ({ ...previous, slotsMax: advanceSpellSlots(previous.slotsMax, currentLevel, nextLvl, selectedClass?.slug || selectedClass?.name || '') }));
     pendingLevelSave.current = t('sheet.levelUpMsg', { name: charName, level: nextLvl });
     setCurrentLevel(nextLvl);
     setInspectLevel(nextLvl);
@@ -1704,7 +1740,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
     if (currentLevel <= 1) return;
     const removedLevel = currentLevel;
     const prevLvl = currentLevel - 1;
-    if ((selectedClass?.slug || selectedClass?.name || '').toLowerCase() === 'psychic') setSpellcasting(previous => ({ ...previous, slotsMax: advancePsychicSlots(previous.slotsMax, currentLevel, prevLvl) }));
+    setSpellcasting(previous => ({ ...previous, slotsMax: advanceSpellSlots(previous.slotsMax, currentLevel, prevLvl, selectedClass?.slug || selectedClass?.name || '') }));
     pendingLevelSave.current = t('sheet.levelDownMsg', { name: charName, level: prevLvl });
     setLevelData(prev => ({
       ...prev,
@@ -1721,7 +1757,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
 
   // Set Official Level to a target level
   const handleSetOfficialLevel = async (targetLvl: number) => {
-    if ((selectedClass?.slug || selectedClass?.name || '').toLowerCase() === 'psychic') setSpellcasting(previous => ({ ...previous, slotsMax: advancePsychicSlots(previous.slotsMax, currentLevel, targetLvl) }));
+    setSpellcasting(previous => ({ ...previous, slotsMax: advanceSpellSlots(previous.slotsMax, currentLevel, targetLvl, selectedClass?.slug || selectedClass?.name || '') }));
     pendingLevelSave.current = t('sheet.officialLevelMsg', { name: charName, level: targetLvl });
     setCurrentLevel(targetLvl);
     setInspectLevel(targetLvl);
@@ -1976,6 +2012,8 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
       selectedClass,
       subclass: resolvedSubclass,
       consciousMindName,
+      annotations,
+      skillAnnotations,
       charState: {
         ...originalCharState.current,
         name: charName,
@@ -2214,10 +2252,9 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
         <div className="space-y-3 pt-3 border-t border-border-strong tabular-nums">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
             {/* Hit Points */}
-            <div className="lg:col-span-3 bg-inset border border-border-strong rounded-xl p-3 flex items-center space-x-2.5">
-              <Heart className="w-5 h-5 text-status-danger flex-shrink-0" />
-              <div>
-                <span className="text-xs uppercase font-bold text-text-secondary block">{t('sheet.hitPoints')}</span>
+            <div className="lg:col-span-3 bg-inset border border-border-strong rounded-xl p-3 flex flex-col items-center justify-start text-center">
+              <div className="w-full min-w-0">
+                <span className="text-xs uppercase font-bold text-text-secondary flex items-center justify-center gap-1.5"><Heart className="w-4 h-4 text-status-danger flex-shrink-0" />{t('sheet.hitPoints')}</span>
                 <span className="text-base font-black text-white">{session.currentHp ?? effectiveMaxHp}/{effectiveMaxHp} {t('common.hp')}</span>
                 <span className="text-xs text-text-muted block">
                   {t('sheet.perLevel', { value: hpStats.perLevelHp })}
@@ -2228,10 +2265,9 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
             </div>
 
             {/* Armor Class */}
-            <div className="lg:col-span-3 bg-inset border border-border-strong rounded-xl p-3 flex items-center space-x-2.5">
-              <Shield className="w-5 h-5 text-status-info flex-shrink-0" />
-              <div>
-                <span className="text-xs uppercase font-bold text-text-secondary block">{t('sheet.armorClass')}</span>
+            <div className="lg:col-span-3 bg-inset border border-border-strong rounded-xl p-3 flex flex-col items-center justify-start text-center">
+              <div className="w-full min-w-0">
+                <span className="text-xs uppercase font-bold text-text-secondary flex items-center justify-center gap-1.5"><Shield className="w-4 h-4 text-status-info flex-shrink-0" />{t('sheet.armorClass')}</span>
                 <span className="text-base font-black text-white">{effectiveCombatStats.ac} {t('common.ac')}</span>
                 <span className="text-xs text-text-muted block">{combatStats.armorClass.armorName ?? t('armor.none')}</span>
                 {combatStats.armorClass.warnings.length > 0 && <span className="text-xs text-status-warn block">{combatStats.armorClass.warnings.map(key => t(key)).join(' ')}</span>}
@@ -2239,49 +2275,46 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
             </div>
 
             {/* Saving Throws Capsule (Fortitude, Reflex, Will) */}
-            <div className="sm:col-span-2 lg:col-span-6 bg-inset border border-border-strong rounded-xl p-3 flex flex-col justify-between gap-2">
-              <span className="text-xs uppercase font-bold text-text-secondary tracking-wider flex items-center gap-1.5">
+            <div className="sm:col-span-2 lg:col-span-6 bg-inset border border-border-strong rounded-xl p-3 flex flex-col justify-start gap-2">
+              <span className="text-xs uppercase font-bold text-text-secondary tracking-wider flex items-center justify-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-accent-text" />
                 <span>{t('creator.savingThrows')}</span>
               </span>
               <div className="grid grid-cols-3 gap-2">
-                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex items-center gap-2">
-                  <BicepsFlexed className="w-4 h-4 text-status-warn flex-shrink-0" />
-                  <div className="min-w-0">
+                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex flex-col items-center justify-start text-center">
+                  <div className="min-w-0 w-full">
                     <button
                       type="button"
                       onClick={() => rollCheck(t('sheet.fortitude'), effectiveCombatStats.fortitude)}
-                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline block truncate text-left cursor-pointer"
+                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline flex items-center justify-center gap-1.5 w-full text-center cursor-pointer"
                     >
-                      {t('sheet.fortitude')}
+                      <BicepsFlexed className="w-4 h-4 text-status-warn flex-shrink-0" />{t('sheet.fortitude')}
                     </button>
                     <span className="text-sm font-black text-white">{signed(effectiveCombatStats.fortitude)}</span>
                     <span className="text-xs text-text-muted block">{attributeShort(t, 'con')} · {proficiencyName(t, classProficiencies.fortitude)}</span>
                   </div>
                 </div>
-                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex items-center gap-2">
-                  <Footprints className="w-4 h-4 text-status-success flex-shrink-0" />
-                  <div className="min-w-0">
+                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex flex-col items-center justify-start text-center">
+                  <div className="min-w-0 w-full">
                     <button
                       type="button"
                       onClick={() => rollCheck(t('sheet.reflex'), effectiveCombatStats.reflex)}
-                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline block truncate text-left cursor-pointer"
+                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline flex items-center justify-center gap-1.5 w-full text-center cursor-pointer"
                     >
-                      {t('sheet.reflex')}
+                      <Footprints className="w-4 h-4 text-status-success flex-shrink-0" />{t('sheet.reflex')}
                     </button>
                     <span className="text-sm font-black text-white">{signed(effectiveCombatStats.reflex)}</span>
                     <span className="text-xs text-text-muted block">{attributeShort(t, 'dex')} · {proficiencyName(t, classProficiencies.reflex)}</span>
                   </div>
                 </div>
-                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex items-center gap-2">
-                  <Brain className="w-4 h-4 text-status-purple flex-shrink-0" />
-                  <div className="min-w-0">
+                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex flex-col items-center justify-start text-center">
+                  <div className="min-w-0 w-full">
                     <button
                       type="button"
                       onClick={() => rollCheck(t('sheet.will'), effectiveCombatStats.will)}
-                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline block truncate text-left cursor-pointer"
+                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline flex items-center justify-center gap-1.5 w-full text-center cursor-pointer"
                     >
-                      {t('sheet.will')}
+                      <Brain className="w-4 h-4 text-status-purple flex-shrink-0" />{t('sheet.will')}
                     </button>
                     <span className="text-sm font-black text-white">{signed(effectiveCombatStats.will)}</span>
                     <span className="text-xs text-text-muted block">{attributeShort(t, 'wis')} · {proficiencyName(t, classProficiencies.will)}</span>
@@ -2294,32 +2327,24 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
           {/* Percepção & Movimento, Visão & Sentidos, Idiomas */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
             <div className="lg:col-span-3 flex flex-col gap-2">
-              <div className="bg-inset border border-border-strong rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                <div className="flex items-center space-x-2 min-w-0">
-                  <Eye className="w-4 h-4 text-status-purple flex-shrink-0" />
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => rollCheck(t('sheet.perception'), effectiveCombatStats.perception)}
-                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline block leading-tight text-left cursor-pointer"
-                    >
-                      {t('sheet.perception')}
-                    </button>
-                    <span className="text-xs text-text-muted block truncate">{t('sheet.initiative')} · {proficiencyName(t, classProficiencies.perception)}</span>
-                  </div>
-                </div>
-                <span className="text-base font-black text-white flex-shrink-0">{signed(effectiveCombatStats.perception)}</span>
+              <div className="bg-inset border border-border-strong rounded-xl px-3 py-2 flex flex-col items-center justify-start text-center min-w-0">
+                <button
+                  type="button"
+                  onClick={() => rollCheck(t('sheet.perception'), effectiveCombatStats.perception)}
+                  className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline flex items-center justify-center gap-1.5 w-full cursor-pointer"
+                >
+                  <Eye className="w-4 h-4 text-status-purple flex-shrink-0" />{t('sheet.perception')}
+                </button>
+                <span className="text-base font-black text-white">{signed(effectiveCombatStats.perception)}</span>
+                <span className="text-xs text-text-muted">{t('sheet.initiative')} · {proficiencyName(t, classProficiencies.perception)}</span>
               </div>
 
-              <div className="bg-inset border border-border-strong rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                <div className="flex items-center space-x-2 min-w-0">
-                  <Footprints className="w-4 h-4 text-status-warn flex-shrink-0" />
-                  <div className="min-w-0">
-                    <span className="text-xs uppercase font-bold text-text-secondary block leading-tight">{t('creator.speed')}</span>
-                    <span className="text-xs text-text-muted block truncate">{selectedAncestry?.name || t('common.ancestry')}</span>
-                  </div>
-                </div>
-                <span className="text-base font-black text-white flex-shrink-0">{t('common.feet', { value: combatStats.speed })}</span>
+              <div className="bg-inset border border-border-strong rounded-xl px-3 py-2 flex flex-col items-center justify-start text-center min-w-0">
+                <span className="text-xs uppercase font-bold text-text-secondary flex items-center justify-center gap-1.5 w-full">
+                  <Footprints className="w-4 h-4 text-status-warn flex-shrink-0" />{t('creator.speed')}
+                </span>
+                <span className="text-base font-black text-white">{t('common.feet', { value: combatStats.speed })}</span>
+                <span className="text-xs text-text-muted">{selectedAncestry?.name || t('common.ancestry')}</span>
               </div>
             </div>
 
@@ -2505,6 +2530,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
               { id: 'spells', label: t('sheet.tab.spells') },
               { id: 'inventory', label: t('sheet.tab.inventory') },
               { id: 'companion', label: t('sheet.tab.companion'), badge: companions.length > 0 ? companions.length : undefined },
+              { id: 'annotations', label: t('sheet.tab.annotations') },
               { id: 'progression', label: t('sheet.tab.progression'), badge: pendingChoicesCount > 0 ? pendingChoicesCount : undefined },
             ] as const
           ).map(tab => (
@@ -2552,6 +2578,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
             strDamagePenalty={conditionPenalties.strDamage}
             onChange={setStrikes}
           />
+          <CombatActivities selectedClass={selectedClass} levels={levelData} grants={choiceResolution?.grants || []} level={activeLevel} t={t} />
         </div>
       )}
 
@@ -2663,6 +2690,19 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
               </div>
             )}
           </div>
+          <div className="mt-5 space-y-2">
+            <label htmlFor="skill-annotations" className="block text-sm font-bold text-text-primary">{t('sheet.skillAnnotations')}</label>
+            <textarea id="skill-annotations" value={skillAnnotations} onChange={event => setSkillAnnotations(event.target.value)} rows={6} className="w-full resize-y rounded-xl border border-border-strong bg-inset p-3 text-sm text-text-primary focus:border-accent focus:outline-none" />
+            <p className="text-xs text-text-secondary">{t('sheet.annotationsSaveHint')}</p>
+          </div>
+        </div>
+      )}
+
+      {sheetTab === 'annotations' && (
+        <div className="bg-surface border border-border-strong rounded-2xl p-5 space-y-3">
+          <label htmlFor="character-annotations" className="block text-lg font-bold text-text-primary">{t('sheet.characterAnnotations')}</label>
+          <textarea id="character-annotations" value={annotations} onChange={event => setAnnotations(event.target.value)} rows={16} className="w-full resize-y rounded-xl border border-border-strong bg-inset p-3 text-sm text-text-primary focus:border-accent focus:outline-none" />
+          <p className="text-xs text-text-secondary">{t('sheet.annotationsSaveHint')}</p>
         </div>
       )}
 
@@ -2706,6 +2746,8 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
         )}
         <SpellsSheetTab
           spellcasting={effectiveSpellcasting}
+          spellcastingClass={selectedClass?.slug || selectedClass?.name || ''}
+          orderSpellIds={orderSpellIds}
           attributes={currentAttributes}
           level={currentLevel}
           isPsychic={isPsychicClass}

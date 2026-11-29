@@ -34,3 +34,9 @@ if (psionicHeritages.status !== 0) {
   console.error('Falha ao importar heranças psiônicas.');
   process.exit(psionicHeritages.status || 1);
 }
+
+const darkSunElf = spawnSync(process.execPath, [path.join(__dirname, 'import-dark-sun-elf.cjs')], { stdio: 'inherit' });
+if (darkSunElf.status !== 0) process.exit(darkSunElf.status || 1);
+
+const darkSunMul = spawnSync(process.execPath, [path.join(__dirname, 'import-dark-sun-mul.cjs')], { stdio: 'inherit' });
+if (darkSunMul.status !== 0) process.exit(darkSunMul.status || 1);
