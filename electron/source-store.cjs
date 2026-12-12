@@ -29,14 +29,16 @@ function changeSource(db, oldValue, newValue, edition = '') {
   return transaction(db, () => {
     for (const row of rows) {
       const itemSystem = updatePublication(row.system_json, oldName, newName);
+      db.edit('items', row.id);
       db.prepare('UPDATE items SET source=?,system_json=? WHERE id=?').run(newName,itemSystem,row.id);
       const table = TABLES[row.type];
       if (table) {
         const detail = db.prepare(`SELECT system_json FROM ${table} WHERE id=?`).get(row.id);
+        if (detail) db.edit(table, row.id);
         if (detail) db.prepare(`UPDATE ${table} SET system_json=? WHERE id=?`).run(updatePublication(detail.system_json, oldName, newName),row.id);
       }
     }
-    db.prepare('DELETE FROM sources WHERE name=? COLLATE NOCASE').run(oldName);
+    db.remove('sources', oldName);
     if (newName) db.prepare('INSERT INTO sources (name,edition) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET edition=excluded.edition').run(newName,edition);
     return { updated: rows.length };
   });

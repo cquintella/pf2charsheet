@@ -1,3 +1,4 @@
+import { preferences } from '../services/preferences';
 import type { SavedCharacterRecord } from '../types/pf2e';
 
 export type PortraitDbSource = 'portraitdb' | 'none';
@@ -63,7 +64,7 @@ export class PortraitGallery {
 
 export function getSelectedPortraitDb(): PortraitDbSource {
   try {
-    return localStorage.getItem(PORTRAIT_DB_STORAGE_KEY) === 'portraitdb' ? 'portraitdb' : 'none';
+    return preferences.getItem(PORTRAIT_DB_STORAGE_KEY) === 'portraitdb' ? 'portraitdb' : 'none';
   } catch {
     return 'none';
   }
@@ -71,7 +72,7 @@ export function getSelectedPortraitDb(): PortraitDbSource {
 
 export function getLocalCustomPortraits(): CustomPortraitEntry[] {
   try {
-    const raw = localStorage.getItem(CUSTOM_PORTRAITS_STORAGE_KEY);
+    const raw = preferences.getItem(CUSTOM_PORTRAITS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -94,7 +95,7 @@ export function saveLocalCustomPortrait(entry: CustomPortraitEntry): void {
       a.species.localeCompare(b.species, undefined, { sensitivity: 'base' })
       || a.sex.localeCompare(b.sex, undefined, { sensitivity: 'base' })
     );
-    localStorage.setItem(CUSTOM_PORTRAITS_STORAGE_KEY, JSON.stringify(next));
+    preferences.setItem(CUSTOM_PORTRAITS_STORAGE_KEY, JSON.stringify(next));
   } catch {
     /* ignore storage limits */
   }
@@ -102,7 +103,7 @@ export function saveLocalCustomPortrait(entry: CustomPortraitEntry): void {
 
 export function setSelectedPortraitDb(value: PortraitDbSource): void {
   try {
-    localStorage.setItem(PORTRAIT_DB_STORAGE_KEY, value);
+    preferences.setItem(PORTRAIT_DB_STORAGE_KEY, value);
   } catch {
     /* A escolha permanece ativa nesta sessão. */
   }

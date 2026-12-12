@@ -72,8 +72,8 @@ function saveFeat(db, data, id) {
 function deleteFeat(db, id) {
   if (!db.prepare('SELECT id FROM feats WHERE id=?').get(id)) return false;
   return transaction(db, () => {
-    db.prepare('DELETE FROM feats WHERE id=?').run(id);
-    db.prepare("DELETE FROM items WHERE id=? AND type='feat'").run(id);
+    db.remove('feats', id);
+    db.remove('items', id);
     return true;
   });
 }

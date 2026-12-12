@@ -1,8 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { loadTsUtil } = require('./helpers.cjs');
+const { DatabaseSync } = require('node:sqlite');
+const { CATALOG, loadTsUtil, skipNoCatalog } = require('./helpers.cjs');
 
 const { spellSlotsForClass, advanceSpellSlots, repairLegacyAutomaticSlots } = loadTsUtil('spellcasting');
+const { SpellSlotLedger } = loadTsUtil('../domain/SpellSlotLedger');
 const slots = (classSlug, level) => ({ ...spellSlotsForClass(classSlug, level) });
 
 // Expected rows: Archives of Nethys, Remaster Spells per Day tables (Wizard ID=12, Cleric ID=33,
@@ -42,4 +44,45 @@ test('tables saved by the old one-level-late formula are repaired, edited tables
   assert.deepEqual({ ...repairLegacyAutomaticSlots({ 1: 2 }, 2, 'sorcerer') }, { 1: 4 });
   assert.deepEqual({ ...repairLegacyAutomaticSlots({ 1: 3, 2: 1 }, 4, 'wizard') }, { 1: 3, 2: 1 });
   assert.deepEqual({ ...repairLegacyAutomaticSlots({ 1: 1 }, 2, 'psychic') }, { 1: 1 });
+});
+
+test('each prepared copy is spent independently at its actual slot rank', { skip: skipNoCatalog }, () => {
+  const catalog = new DatabaseSync(CATALOG, { readOnly: true });
+  try {
+    const spells = catalog.prepare("SELECT id, name, rank FROM spells WHERE rank = 1 AND category = 'spell' ORDER BY id LIMIT 2").all();
+    const [first, second] = spells;
+    const state = { slotsMax: slots('druid', 4), slotsUsed: {} };
+    const firstCopy = new SpellSlotLedger(state).prepare(2, 0, first);
+    const secondCopy = new SpellSlotLedger(firstCopy).prepare(2, 1, first);
+    const prepared = new SpellSlotLedger(secondCopy).prepare(2, 2, second);
+
+    const spentOnce = new SpellSlotLedger(prepared).expend(2, first.id);
+    assert.equal(new SpellSlotLedger(spentOnce).prepared(2)[0].spent, true);
+    assert.equal(new SpellSlotLedger(spentOnce).prepared(2)[1].spent, false);
+    const spentTwice = new SpellSlotLedger(spentOnce).expend(2, first.id);
+    assert.equal(new SpellSlotLedger(spentTwice).expend(2, first.id), spentTwice);
+    assert.equal(new SpellSlotLedger(spentTwice).prepare(2, 0, second), spentTwice);
+    assert.equal(new SpellSlotLedger(spentTwice).used(1), 0);
+    assert.equal(new SpellSlotLedger(spentTwice).used(2), 2);
+    assert.equal(new SpellSlotLedger(spentTwice).prepared(2)[2].spent, false);
+
+    const restored = new SpellSlotLedger(spentTwice).restoreAll();
+    assert.equal(new SpellSlotLedger(restored).used(2), 0);
+    assert.equal(new SpellSlotLedger(restored).prepared(2)[0].spell.id, first.id);
+  } finally {
+    catalog.close();
+  }
+});
+
+test('default capacities preserve prior usage and a lower level drops unavailable ranks', () => {
+  const initial = { slotsMax: slots('druid', 4), slotsUsed: { 1: 1, 2: 1 } };
+  const defaults = new SpellSlotLedger(initial).resize(slots('druid', 4));
+  assert.deepEqual({ ...defaults.slotsUsed }, initial.slotsUsed);
+  assert.equal(new SpellSlotLedger(defaults).prepared(2)[0].spent, true);
+  assert.equal(new SpellSlotLedger(defaults).prepared(2)[0].spell, undefined);
+
+  const maximum = advanceSpellSlots(defaults.slotsMax, 4, 2, 'druid');
+  const lowerLevel = new SpellSlotLedger(defaults).resize(maximum);
+  assert.deepEqual({ ...lowerLevel.slotsUsed }, { 1: 1 });
+  assert.equal(new SpellSlotLedger(lowerLevel).used(2), 0);
 });

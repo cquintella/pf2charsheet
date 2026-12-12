@@ -36,7 +36,45 @@ A instalação cria `pf2e.db` com o esquema necessário quando o arquivo ainda n
 npm run db:init
 ```
 
-O banco é local e não é enviado ao Git. Ele contém os dados dos seus personagens e grimórios, portanto inclua-o nos seus backups pessoais.
+Os dados são locais e não são enviados ao Git:
+
+- `pf2e.db`: catálogo distribuído, aberto somente para leitura pela aplicação.
+- `user.db`: personagens, grimórios, preferências, homebrew, personalizações e exclusões do catálogo.
+- Retratos pessoais e plugins continuam em pastas separadas.
+
+Web e Electron usam o mesmo backend. Em desenvolvimento, `user.db` fica ao lado de
+`pf2e.db`; no Electron instalado, ambos ficam no diretório `userData`. O Vite aceita
+`SQLITE_DB_PATH` e `USER_DB_PATH` para selecionar os bancos. Para backup, feche a
+aplicação e copie `user.db` e as pastas de retratos/plugins. Enquanto houver conexões
+abertas, SQLite pode manter gravações em `user.db-wal`; não copie apenas o `.db` nesse estado.
+
+### Homebrew e personalizações
+
+A seção **Ancestralidades e antecedentes** permite criar e editar ancestralidades,
+heranças e antecedentes. Os editores existentes de itens, talentos, magias e criaturas
+usam a mesma camada de personalização. Homebrew recebe ID próprio; uma edição de
+conteúdo distribuído mantém seu ID e tem prioridade sobre o catálogo. Exclusões são
+registradas no banco do usuário e não reaparecem após atualizar o catálogo.
+Personagens existentes mantêm as versões dos dados já salvas na ficha.
+
+### Migração
+
+A primeira abertura migra personagens, grimórios, fontes e conteúdo com IDs
+personalizados do catálogo antigo. Bancos de usuário da versão anterior recebem um
+backup `user.db.pre-overlay.bak`. Personagens/grimórios salvos pelo antigo backend web
+são reconciliados pela data de atualização. Os dados de origem permanecem intactos.
+
+Ao substituir o catálogo, a aplicação preserva `pf2e.db.pre-user-overlay.bak` com a
+primeira cópia legada e `pf2e.db.bak` com a cópia anterior. **TODO: edições antigas em
+IDs oficiais não podem ser identificadas automaticamente sem a revisão original do
+catálogo.** Essas edições permanecem no catálogo legado/backup; a garantia automática
+de preservação de versões personalizadas vale para alterações feitas pela nova camada.
+
+As preferências existentes em `preferences.json` são importadas sem substituir valores
+já presentes em `user.db`. O arquivo antigo é preservado. Valores do `localStorage` da
+origem atual são migrados ao serem utilizados; outras portas antigas não são recuperadas
+automaticamente. No navegador, uma cópia local permite reenviar gravações pendentes;
+o banco do usuário é a fonte principal das preferências.
 
 ## Dados dos Compêndios
 

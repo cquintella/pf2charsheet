@@ -1,3 +1,4 @@
+import { preferences } from '../services/preferences';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { EquipmentItem } from '../types/pf2e';
 import { ITEM_TYPES, itemTypeLabel, weaponDamage } from '../utils/weapon';
@@ -40,7 +41,7 @@ export const EquipmentExplorerView: React.FC<EquipmentExplorerViewProps> = ({
   const [rarity, setRarity] = useState('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(() => {
-    try { return new Set(JSON.parse(localStorage.getItem('pf2e_favorite_equipment') || '[]')); } catch { return new Set(); }
+    try { return new Set(JSON.parse(preferences.getItem('pf2e_favorite_equipment') || '[]')); } catch { return new Set(); }
   });
   const favoritesRef = useRef(favorites);
   favoritesRef.current = favorites;
@@ -108,7 +109,7 @@ export const EquipmentExplorerView: React.FC<EquipmentExplorerViewProps> = ({
       const next = new Set(previous);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      try { localStorage.setItem('pf2e_favorite_equipment', JSON.stringify([...next])); } catch { /* A interface continua funcional sem armazenamento local. */ }
+      try { preferences.setItem('pf2e_favorite_equipment', JSON.stringify([...next])); } catch { /* A interface continua funcional sem armazenamento local. */ }
       return next;
     });
   };

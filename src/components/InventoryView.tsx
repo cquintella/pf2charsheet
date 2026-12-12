@@ -150,7 +150,7 @@ export const InventoryView: React.FC<Props> = ({ inventory, strMod = 0, onChange
         {orderedItems.map(({ entry, depth }) => (
           <div key={entry.id} style={{ marginInlineStart: `${Math.min(depth, 5) * 1.25}rem` }} className="bg-inset border border-border-strong rounded-xl p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <button type="button" className="text-left text-sm font-semibold text-accent-text hover:underline min-w-0 truncate flex-1" onClick={() => setDetail(entry.item)}>
+              <button type="button" data-lock-exempt className="text-left text-sm font-semibold text-accent-text hover:underline min-w-0 truncate flex-1" onClick={() => setDetail(entry.item)}>
                 {entry.item.name}
               </button>
               <label className="text-xs text-text-secondary flex items-center gap-1.5 flex-shrink-0">

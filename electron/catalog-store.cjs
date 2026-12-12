@@ -76,6 +76,6 @@ function deleteCatalogEntry(db, type, id) {
   if (!['spell','equipment'].includes(type)) throw new Error('Invalid type');
   if (!getExisting(db,type,id)) return false;
   const table = type === 'spell' ? 'spells' : 'equipment';
-  return transaction(db, () => { db.prepare(`DELETE FROM ${table} WHERE id=?`).run(id); db.prepare('DELETE FROM items WHERE id=?').run(id); return true; });
+  return transaction(db, () => { db.remove(table, id); db.remove('items', id); return true; });
 }
 module.exports = { saveCatalogEntry, deleteCatalogEntry };

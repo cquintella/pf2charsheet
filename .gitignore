@@ -17,3 +17,7 @@ issues.md
 user.db
 
 .local-data/
+
+*.db.bak
+*.db.pre-overlay.bak
+*.db.pre-user-overlay.bak

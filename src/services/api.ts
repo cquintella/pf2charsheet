@@ -282,37 +282,6 @@ export async function fetchClasses(): Promise<ClassItem[]> {
   return res.json();
 }
 
-export async function fetchCharacters(): Promise<any[]> {
-  const res = await fetch('/api/characters');
-  if (!res.ok) throw new Error('Falha ao listar personagens');
-  return res.json();
-}
-
-export async function saveCharacter(data: any): Promise<{ success: boolean; id: string }> {
-  const res = await fetch('/api/characters', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  });
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const errBody = await res.json() as { error?: string };
-      if (errBody?.error) detail = errBody.error;
-    } catch { /* ignore */ }
-    throw new Error(detail ? `Falha ao salvar personagem: ${detail}` : 'Falha ao salvar personagem');
-  }
-  return res.json();
-}
-
-export async function deleteCharacter(id: string): Promise<{ success: boolean }> {
-  const res = await fetch(`/api/characters/${id}`, {
-    method: 'DELETE'
-  });
-  if (!res.ok) throw new Error('Falha ao remover personagem');
-  return res.json();
-}
-
 export async function fetchEquipment(search: string, type: string, offset: number, options?: { level?: string; rarity?: string; ids?: string[]; initial?: string }): Promise<{ items: import('../types/pf2e').EquipmentItem[]; total: number }> {
   const params = new URLSearchParams({ search, type, offset: String(offset) });
   if (options?.initial) params.set('initial', options.initial);

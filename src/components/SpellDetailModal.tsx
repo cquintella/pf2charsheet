@@ -100,7 +100,7 @@ export const SpellDetailModal: React.FC<SpellDetailModalProps> = ({
 
   return (
     <>
-      <div className={inline ? 'compendium-detail w-full animate-fadeIn' : 'compendium-detail compendium-detail-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn'} onClick={inline ? undefined : onClose}>
+      <div className={inline ? 'compendium-detail w-full animate-fadeIn' : 'compendium-detail compendium-detail-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn'} data-lock-exempt={inline ? undefined : true} onClick={inline ? undefined : onClose}>
         <div
           ref={dialogRef}
           role={inline ? undefined : 'dialog'}

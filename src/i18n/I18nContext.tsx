@@ -1,3 +1,4 @@
+import { preferences } from '../services/preferences';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Locale, Translator, TranslateFn, detectLocale } from './Translator';
 
@@ -14,7 +15,7 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 
 function readInitialLocale(): Locale {
   let stored: string | null = null;
-  try { stored = localStorage.getItem(STORAGE_KEY); } catch { /* Storage unavailable: fall back to system language. */ }
+  try { stored = preferences.getItem(STORAGE_KEY); } catch { /* Storage unavailable: fall back to system language. */ }
   const languages: readonly string[] = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : [];
   return detectLocale(stored, languages);
 }
@@ -24,7 +25,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    try { localStorage.setItem(STORAGE_KEY, locale); } catch { /* The choice stays active for this session. */ }
+    try { preferences.setItem(STORAGE_KEY, locale); } catch { /* The choice stays active for this session. */ }
   }, [locale]);
 
   const setLocale = useCallback((next: Locale) => setLocaleState(next), []);

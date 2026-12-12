@@ -1,3 +1,4 @@
+import { preferences } from '../services/preferences';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { FeatFilters, FeatItem, FeatMetadata } from '../types/pf2e';
 import { deleteFeat, fetchFeatById, fetchFeats, fetchFeatMetadata } from '../services/api';
@@ -38,10 +39,10 @@ export const FeatExplorerView: React.FC<{ characterLevel?: number }> = ({ charac
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
 
-  // Favorites state persisted in localStorage
+  // Favorites state persisted in preferences
   const [favorites, setFavorites] = useState<Set<string>>(() => {
     try {
-      const stored = localStorage.getItem('pf2e_favorite_feats');
+      const stored = preferences.getItem('pf2e_favorite_feats');
       if (stored) {
         return new Set(JSON.parse(stored));
       }
@@ -60,7 +61,7 @@ export const FeatExplorerView: React.FC<{ characterLevel?: number }> = ({ charac
         next.add(featId);
       }
       try {
-        localStorage.setItem('pf2e_favorite_feats', JSON.stringify(Array.from(next)));
+        preferences.setItem('pf2e_favorite_feats', JSON.stringify(Array.from(next)));
       } catch (e) {}
       return next;
     });
@@ -152,7 +153,7 @@ export const FeatExplorerView: React.FC<{ characterLevel?: number }> = ({ charac
       setFavorites(previous => {
         const next = new Set(previous);
         next.delete(deleteTarget.id);
-        try { localStorage.setItem('pf2e_favorite_feats', JSON.stringify(Array.from(next))); } catch { /* Ignore unavailable storage. */ }
+        try { preferences.setItem('pf2e_favorite_feats', JSON.stringify(Array.from(next))); } catch { /* Ignore unavailable storage. */ }
         return next;
       });
       setDeleteTarget(null);

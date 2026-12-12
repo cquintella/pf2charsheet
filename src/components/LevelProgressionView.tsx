@@ -1,3 +1,4 @@
+import { characters } from '../services/characters';
 import { CombatActivities } from './CombatActivities';
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { 
@@ -24,10 +25,8 @@ import {
   fetchAncestries, 
   fetchBackgrounds, 
   fetchClasses, 
-  fetchCharacters, 
   fetchFeatById,
   fetchFeats,
-  saveCharacter 
 } from '../services/api';
 import { 
   ALL_ATTRIBUTES, 
@@ -49,24 +48,30 @@ import { FeatPickerModal } from './FeatPickerModal';
 import { ThemeName } from './SettingsModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DiceRollerModal } from './DiceRollerModal';
+import { D20CheckRoll, type D20CheckResult } from './D20CheckRoll';
+import { parseAndRollFormula } from '../utils/diceRoller';
 import { IconButton } from './IconButton';
 import { SessionCombatPanel } from './SessionCombatPanel';
+import { SavingThrows } from './SavingThrows';
+import { SkillCard } from './SkillCard';
+import { HitPoints } from './HitPoints';
 import { CompanionView } from './CompanionView';
 import { PortraitPickerModal } from './PortraitPickerModal';
 import { PsychicMindSelector } from './PsychicMindSelector';
 import { resolvePortraitSrc } from '../utils/portrait';
-import { exportCharacterToFillablePdf } from '../utils/pf2ePdfExport';
 import { DEFAULT_SESSION_STATE, SessionState, computeConditionPenalties } from '../utils/conditions';
 import { computeInitialSkillBudget, deriveDefaultLoreSkills } from '../utils/skills';
 import { SpellsSheetTab, deriveDefaultSpellcasting } from './SpellsSheetTab';
 import { PSYCHIC_MIND_ATTRIBUTES } from '../utils/psychic';
 import { advanceSpellSlots, repairLegacyAutomaticSlots, spellSlotsForClass } from '../utils/spellcasting';
+import { SpellSlotLedger } from '../domain/SpellSlotLedger';
 import { useI18n } from '../i18n/I18nContext';
-import { TranslateFn } from '../i18n/Translator';
-import { attributeName, attributeShort, skillName, proficiencyWithBonus, proficiencyShort, proficiencyName, signed } from '../i18n/gameTerms';
+import { CharacterProgressionRules, type LevelSlotDefinition as DomainFeatSlot } from '../domain/CharacterProgressionRules';
+type LevelSlotDefinition = Pick<DomainFeatSlot, 'id' | 'category' | 'maxLevel'> & { title: string };
+const progressionRules: CharacterProgressionRules = new CharacterProgressionRules();
+import { attributeName, attributeShort, skillName, proficiencyWithBonus, proficiencyName, signed } from '../i18n/gameTerms';
 import { 
   Shield, 
-  Heart, 
   Award, 
   BookOpen, 
   User, 
@@ -80,16 +85,18 @@ import {
   Zap,
   Footprints,
   Eye,
-  BicepsFlexed,
-  Brain,
   ArrowUpCircle,
   ArrowDownCircle,
   FileDown,
   Camera,
   Dices,
   Download,
-  Upload
+  Upload,
+  Lock,
+  LockOpen
 } from 'lucide-react';
+import { SheetLockPolicy } from './SheetLockPolicy';
+import { lockedSheets } from '../services/preferences';
 import { exportCharacterJson, parseImportedCharacterJson } from '../utils/characterJson';
 import { getHeritageExtraTraits, hasVersatileHumanGeneralFeat, resolveVisionWithHeritage } from '../utils/heritage';
 
@@ -110,180 +117,6 @@ interface LevelProgressionViewProps {
   initialSheetTab?: 'combat' | 'skills' | 'feats' | 'spells' | 'progression' | 'inventory' | 'companion' | 'annotations';
   onInitialSheetTabConsumed?: () => void;
   onOpenCharModal?: () => void;
-}
-
-// Feat slot definition by level
-interface LevelSlotDefinition {
-  id: string;
-  title: string;
-  category: 'ancestry' | 'class' | 'skill' | 'general' | 'archetype';
-  maxLevel?: number;
-}
-
-function getFeatSlotsForLevel(
-  t: TranslateFn,
-  level: number,
-  className: string = '',
-  freeArchetype: boolean = false,
-  classSystemJson?: string,
-  levelFeats?: Record<string, FeatSelectionRecord>,
-  hasBonusGeneralFeat: boolean = false
-): LevelSlotDefinition[] {
-  const slots: LevelSlotDefinition[] = [];
-
-  let parsedClassFeatLevels: number[] | null = null;
-  let parsedSkillFeatLevels: number[] | null = null;
-  if (classSystemJson) {
-    try {
-      const sys = JSON.parse(classSystemJson) as {
-        classFeatLevels?: { value?: number[] };
-        skillFeatLevels?: { value?: number[] };
-      };
-      if (Array.isArray(sys.classFeatLevels?.value)) parsedClassFeatLevels = sys.classFeatLevels.value;
-      if (Array.isArray(sys.skillFeatLevels?.value)) parsedSkillFeatLevels = sys.skillFeatLevels.value;
-    } catch { /* fallback to name heuristic */ }
-  }
-
-  // Ancestry Feats at 1, 5, 9, 13, 17
-  if ([1, 5, 9, 13, 17].includes(level)) {
-    slots.push({
-      id: `ancestry_${level}`,
-      title: t('sheet.slot.ancestry', { level }),
-      category: 'ancestry'
-    });
-  }
-
-  // Class Feats (from class system_json or fallback heuristic)
-  const isFighterOrCombatant = ['guerreiro', 'fighter', 'gunslinger'].some(c => className.toLowerCase().includes(c));
-  const hasClassFeat = parsedClassFeatLevels
-    ? parsedClassFeatLevels.includes(level)
-    : (level === 1 && isFighterOrCombatant) || (level > 1 && level % 2 === 0);
-  if (hasClassFeat) {
-    slots.push({
-      id: `class_${level}`,
-      title: t('sheet.slot.class', { level }),
-      category: 'class'
-    });
-  }
-
-  // Druidic Order Level 1 granted feat
-  if (level === 1 && levelFeats?.order_1) {
-    slots.push({
-      id: 'order_1',
-      title: t('sheet.slot.orderFeat'),
-      category: 'class',
-      maxLevel: 1
-    });
-  }
-
-  // Skill Feats (from class system_json or fallback heuristic)
-  const isRogueOrInvestigator = ['ladino', 'rogue', 'investigador', 'investigator'].some(c => className.toLowerCase().includes(c));
-  const hasSkillFeat = parsedSkillFeatLevels
-    ? parsedSkillFeatLevels.includes(level)
-    : (level > 1 && level % 2 === 0) || (isRogueOrInvestigator && level > 1);
-  if (hasSkillFeat) {
-    slots.push({
-      id: `skill_${level}`,
-      title: t('sheet.slot.skill', { level }),
-      category: 'skill'
-    });
-  }
-
-  // General Feats at odd levels: 3, 7, 11, 15, 19
-  if ([3, 7, 11, 15, 19].includes(level)) {
-    slots.push({
-      id: `general_${level}`,
-      title: t('sheet.slot.general', { level }),
-      category: 'general'
-    });
-  }
-
-  // Versatile Human Heritage grants a bonus Level 1 General Feat
-  if (level === 1 && hasBonusGeneralFeat) {
-    slots.push({
-      id: 'versatile_heritage_1',
-      title: t('sheet.slot.versatileHeritage'),
-      category: 'general',
-      maxLevel: 1
-    });
-  }
-
-  if (freeArchetype && level >= 2 && level % 2 === 0) {
-    slots.push({ id: `archetype_${level}`, title: t('sheet.slot.archetype', { level }), category: 'archetype' });
-  }
-
-  return slots;
-}
-
-function parseAncestryLanguageInfo(ancestry: AncestryItem | null): { fixed: string[]; extraCount: number } {
-  if (!ancestry) return { fixed: [], extraCount: 0 };
-  let fixed: string[] = [];
-  let extraCount = 0;
-  try {
-    const raw = JSON.parse(ancestry.languages || '{}') as { value?: unknown[]; custom?: string };
-    if (Array.isArray(raw.value)) {
-      fixed = raw.value
-        .filter((item): item is string => typeof item === 'string' && item.trim() !== '')
-        .map(item => item.trim().replace(/^[a-z]/, c => c.toUpperCase()));
-    }
-    if (typeof raw.custom === 'string' && raw.custom.trim()) {
-      fixed.push(...raw.custom.split(',').map(s => s.trim()).filter(Boolean));
-    }
-  } catch { /* ignore */ }
-  try {
-    const sys = JSON.parse(ancestry.system_json || '{}') as { additionalLanguages?: { count?: number } };
-    if (typeof sys.additionalLanguages?.count === 'number' && sys.additionalLanguages.count > 0) {
-      extraCount = sys.additionalLanguages.count;
-    }
-  } catch { /* ignore */ }
-  return { fixed, extraCount };
-}
-
-function maxSkillRankForLevel(level: number): ProficiencyRank {
-  if (level >= 15) return 4;
-  if (level >= 7) return 3;
-  if (level >= 3) return 2;
-  return 1;
-}
-
-function computeAttributesAtLevel(
-  baseAttributes: Record<AttributeKey, number>,
-  levelData: Record<number, LevelProgressionData>,
-  targetLevel: number
-): { mods: Record<AttributeKey, number>; partial: Record<AttributeKey, boolean> } {
-  const mods: Record<AttributeKey, number> = { ...baseAttributes };
-  const partial: Record<AttributeKey, boolean> = {
-    str: false,
-    dex: false,
-    con: false,
-    int: false,
-    wis: false,
-    cha: false,
-  };
-
-  for (let lvl = 1; lvl <= targetLevel; lvl++) {
-    if ([5, 10, 15, 20].includes(lvl)) {
-      for (const attr of levelData[lvl]?.attributeBoosts || []) {
-        if (mods[attr] < 4) {
-          mods[attr] += 1;
-        } else if (!partial[attr]) {
-          partial[attr] = true;
-        } else {
-          mods[attr] += 1;
-          partial[attr] = false;
-        }
-      }
-    }
-    for (const attr of ALL_ATTRIBUTES) {
-      const override = levelData[lvl]?.attributeOverrides?.[attr];
-      if (typeof override === 'number' && Number.isInteger(override)) {
-        mods[attr] = override;
-        partial[attr] = false;
-      }
-    }
-  }
-
-  return { mods, partial };
 }
 
 export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({ 
@@ -312,9 +145,39 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
 
   // Selected character base setup
   const [charId, setCharId] = useState<string>('char_' + Date.now().toString(36));
+  const [sheetLocked, setSheetLocked] = useState<boolean>(false);
+  const sheetRootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { setSheetLocked(lockedSheets.isLocked(charId)); }, [charId]);
+  const toggleSheetLock = (): void => {
+    const next: boolean = !sheetLocked;
+    lockedSheets.setLocked(charId, next);
+    setSheetLocked(next);
+  };
+  // Native `beforeinput` covers edits React never sees as key events: paste, drop, undo, autocorrect.
+  useEffect(() => {
+    const root: HTMLDivElement | null = sheetRootRef.current;
+    if (!root || !sheetLocked) return;
+    const policy: SheetLockPolicy = new SheetLockPolicy(root);
+    const onBeforeInput = (event: InputEvent): void => { if (policy.blocksInput(event.target)) event.preventDefault(); };
+    root.addEventListener('beforeinput', onBeforeInput, true);
+    return () => root.removeEventListener('beforeinput', onBeforeInput, true);
+  }, [sheetLocked]);
+  const lockGuard = (block: (policy: SheetLockPolicy, event: React.SyntheticEvent) => boolean) => (event: React.SyntheticEvent): void => {
+    if (!sheetLocked || !sheetRootRef.current) return;
+    if (block(new SheetLockPolicy(sheetRootRef.current), event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
   const [strikes, setStrikes] = useState<CharacterStrike[]>([]);
   const [inventory, setInventory] = useState<CharacterInventory>({ items: [], coins: { pp: 0, gp: 0, sp: 0, cp: 0 } });
   const [session, setSession] = useState<SessionState>(DEFAULT_SESSION_STATE);
+  const updateCurrentHp = (currentHp: number): void => {
+    setSession(previous => previous.currentHp === currentHp ? previous : { ...previous, currentHp });
+  };
+  const updateTempHp = (tempHp: number): void => {
+    setSession(previous => previous.tempHp === tempHp ? previous : { ...previous, tempHp });
+  };
   const [companions, setCompanions] = useState<CharacterCompanion[]>([]);
   const [visionOverride, setVisionOverride] = useState<VisionType | ''>('');
   const [visionRange, setVisionRange] = useState('');
@@ -347,6 +210,11 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
   const rollCheck = (label: string, modifier: number) => {
     const formula = modifier >= 0 ? `1d20+${modifier}` : `1d20${modifier}`;
     setCheckRoll({ label, formula });
+  };
+  const [animatedCheck, setAnimatedCheck] = useState<D20CheckResult | null>(null);
+  const rollAnimatedCheck = (label: string, modifier: number): void => {
+    const roll = parseAndRollFormula('1d20');
+    if (roll.ok) setAnimatedCheck({ label, modifier, face: roll.total, entryLane: Math.floor(Math.random() * 3) - 1 });
   };
   const [choiceCatalog, setChoiceCatalog] = useState<ProgressionChoiceCatalog | null>(null);
   const [choiceCatalogError, setChoiceCatalogError] = useState(false);
@@ -419,7 +287,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
           fetchAncestries(),
           fetchBackgrounds(),
           fetchClasses(),
-          fetchCharacters()
+          characters.list()
         ]);
         setAncestries(a);
         setBackgrounds(b);
@@ -490,8 +358,8 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
             }
           };
 
-          await saveCharacter(defaultValeros);
-          const refreshed = await fetchCharacters();
+          await characters.save(defaultValeros);
+          const refreshed = await characters.list();
           setSavedCharacters(refreshed);
           if (refreshed.length > 0) {
             loadSavedCharacterRecord(refreshed[0]);
@@ -541,7 +409,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
       setSkillAnnotations(typeof parsed.skillAnnotations === 'string' ? parsed.skillAnnotations : '');
       const cs = parsed.charState || {};
       const savedLangs = typeof parsed.languages === 'string' ? parsed.languages.trim() : '';
-      setLanguages(savedLangs || parseAncestryLanguageInfo(cs.ancestry || null).fixed.join(', '));
+      setLanguages(savedLangs || progressionRules.ancestryLanguages(cs.ancestry || null).fixed.join(', '));
       setNewLanguage('');
       setAppearance(CharacterDetails.parseAppearance(parsed.appearance));
       setXp(CharacterDetails.parseXp(parsed.xp));
@@ -590,11 +458,15 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
         if (!parsed.spellcasting && (cs.classKeyAttributeChoice === 'int' || cs.classKeyAttributeChoice === 'cha')) loadedSpellcasting.ability = cs.classKeyAttributeChoice;
       }
       const spellcastingClass: string = cs.selectedClass?.slug || cs.selectedClass?.name || '';
-      loadedSpellcasting.slotsMax = {
+      const slotsMax = {
         ...spellSlotsForClass(spellcastingClass, rec.level || 1),
         ...repairLegacyAutomaticSlots(loadedSpellcasting.slotsMax || {}, rec.level || 1, spellcastingClass),
       };
-      setSpellcasting(loadedSpellcasting);
+      setSpellcasting(new SpellSlotLedger({
+        ...loadedSpellcasting,
+        slotsUsed: loadedSpellcasting.slotsUsed ?? {},
+        signatureSpells: loadedSpellcasting.signatureSpells ?? [],
+      }).resize(slotsMax));
     } catch (e) {
       console.error('Erro ao carregar registro salvo:', e);
     }
@@ -735,11 +607,11 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
         });
         grants.filter(grant => grant.level === current).forEach(grant => applyFeatSkillEffects(grant.feat, skills, level));
         (levelData[current]?.skillIncreases || []).forEach(skill => {
-          if (skills[skill] < maxSkillRankForLevel(current)) skills[skill] = (skills[skill] + 1) as ProficiencyRank;
+          if (skills[skill] < progressionRules.maxSkillRank(current)) skills[skill] = (skills[skill] + 1) as ProficiencyRank;
         });
         Object.assign(skills, levelData[current]?.skillRankOverrides);
       }
-      return { attributes: computeAttributesAtLevel(baseAttributes, levelData, level).mods, skills };
+      return { attributes: progressionRules.attributesAtLevel(baseAttributes, levelData, level).mods, skills };
     }, isDruid);
   }, [choiceCatalog, levelData, initialOrder, initialOrderSkill, initialTrainedSkills, baseAttributes, isDruid]);
   const orderSpellIds = useMemo(() => {
@@ -935,7 +807,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
 
   // Attribute Boosts calculation per level up to activeLevel (with PF2e partial boosts >= +4)
   const { mods: currentAttributes, partial: partialAttributes } = useMemo(
-    () => computeAttributesAtLevel(baseAttributes, levelData, activeLevel),
+    () => progressionRules.attributesAtLevel(baseAttributes, levelData, activeLevel),
     [baseAttributes, activeLevel, levelData]
   );
 
@@ -1038,7 +910,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
       });
       choiceResolution?.grants.filter(grant => grant.level === l).forEach(grant => applyFeatSkillEffects(grant.feat, ranks, activeLevel));
       const incs = levelData[l]?.skillIncreases || [];
-      const levelCap = maxSkillRankForLevel(l);
+      const levelCap = progressionRules.maxSkillRank(l);
       incs.forEach(s => {
         if (ranks[s] < levelCap) {
           ranks[s] = (ranks[s] + 1) as ProficiencyRank;
@@ -1134,7 +1006,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
     const className = selectedClass?.name || '';
     const bonusGeneral = hasVersatileHumanGeneralFeat(selectedHeritage);
     for (let lvl = 1; lvl <= 20; lvl++) {
-      const slots = getFeatSlotsForLevel(t, lvl, className, effectiveFreeArchetype, selectedClass?.system_json, levelData[lvl]?.feats, bonusGeneral);
+      const slots = progressionRules.featSlots(lvl, className, effectiveFreeArchetype, selectedClass?.system_json, levelData[lvl]?.feats, bonusGeneral).map(slot => ({ ...slot, title: t(slot.titleKey, { level: slot.level }) }));
       slots.forEach(slot => {
         const feat = levelData[lvl]?.feats?.[slot.id];
         if (slot.category in groups) {
@@ -1161,7 +1033,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
     const className = selectedClass?.name || '';
     const bonusGeneral = hasVersatileHumanGeneralFeat(selectedHeritage);
     for (let lvl = 1; lvl <= currentLevel; lvl++) {
-      const slots = getFeatSlotsForLevel(t, lvl, className, effectiveFreeArchetype, selectedClass?.system_json, levelData[lvl]?.feats, bonusGeneral);
+      const slots = progressionRules.featSlots(lvl, className, effectiveFreeArchetype, selectedClass?.system_json, levelData[lvl]?.feats, bonusGeneral).map(slot => ({ ...slot, title: t(slot.titleKey, { level: slot.level }) }));
       slots.forEach(slot => {
         const feat = levelData[lvl]?.feats?.[slot.id];
         if (!feat) { missing++; return; }
@@ -1281,7 +1153,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
         .filter(grant => grant.level === current && !(current === targetLevel && (grant.slot === excludedSlot || grant.slot.startsWith(`${excludedSlot}:`))))
         .forEach(grant => applyFeatSkillEffects(grant.feat, ranks));
       (levelData[current]?.skillIncreases || []).forEach(skill => {
-        if (ranks[skill] < maxSkillRankForLevel(current)) ranks[skill] = (ranks[skill] + 1) as ProficiencyRank;
+        if (ranks[skill] < progressionRules.maxSkillRank(current)) ranks[skill] = (ranks[skill] + 1) as ProficiencyRank;
       });
       Object.assign(ranks, levelData[current]?.skillRankOverrides);
     }
@@ -1694,11 +1566,11 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
         }
       };
 
-      const res = await saveCharacter(payload);
+      const res = await characters.save(payload);
       if (res.success) {
         savedSnapshot.current = savedState;
         setSaveMsg(t('sheet.savedOk'));
-        const updated = await fetchCharacters();
+        const updated = await characters.list();
         setSavedCharacters(updated);
         onCharactersChanged?.();
         setTimeout(() => setSaveMsg(null), 4000);
@@ -1725,11 +1597,18 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
     });
   }, [currentLevel, levelData, loading]);
 
+  const updateSpellSlotsForLevel = (nextLevel: number): void => {
+    const className = selectedClass?.slug || selectedClass?.name || '';
+    setSpellcasting(previous => new SpellSlotLedger(previous).resize(
+      advanceSpellSlots(previous.slotsMax, currentLevel, nextLevel, className)
+    ));
+  };
+
   // Passar de Nível (+1 Nível Oficial)
   const handleLevelUp = async () => {
     if (currentLevel >= 20) return;
     const nextLvl = currentLevel + 1;
-    setSpellcasting(previous => ({ ...previous, slotsMax: advanceSpellSlots(previous.slotsMax, currentLevel, nextLvl, selectedClass?.slug || selectedClass?.name || '') }));
+    updateSpellSlotsForLevel(nextLvl);
     pendingLevelSave.current = t('sheet.levelUpMsg', { name: charName, level: nextLvl });
     setCurrentLevel(nextLvl);
     setInspectLevel(nextLvl);
@@ -1740,7 +1619,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
     if (currentLevel <= 1) return;
     const removedLevel = currentLevel;
     const prevLvl = currentLevel - 1;
-    setSpellcasting(previous => ({ ...previous, slotsMax: advanceSpellSlots(previous.slotsMax, currentLevel, prevLvl, selectedClass?.slug || selectedClass?.name || '') }));
+    updateSpellSlotsForLevel(prevLvl);
     pendingLevelSave.current = t('sheet.levelDownMsg', { name: charName, level: prevLvl });
     setLevelData(prev => ({
       ...prev,
@@ -1757,7 +1636,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
 
   // Set Official Level to a target level
   const handleSetOfficialLevel = async (targetLvl: number) => {
-    setSpellcasting(previous => ({ ...previous, slotsMax: advanceSpellSlots(previous.slotsMax, currentLevel, targetLvl, selectedClass?.slug || selectedClass?.name || '') }));
+    updateSpellSlotsForLevel(targetLvl);
     pendingLevelSave.current = t('sheet.officialLevelMsg', { name: charName, level: targetLvl });
     setCurrentLevel(targetLvl);
     setInspectLevel(targetLvl);
@@ -1917,6 +1796,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
         if (category in classProficiencies) acProfRank = classProficiencies[category as keyof typeof classProficiencies];
       } catch { /* fallback to trained */ }
 
+      const { exportCharacterToFillablePdf } = await import('../utils/pf2ePdfExport');
       await exportCharacterToFillablePdf({
         charName,
         level: activeLevel,
@@ -2056,9 +1936,9 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
     try {
       const text = await file.text();
       const imported = await parseImportedCharacterJson(text);
-      const res = await saveCharacter(imported);
+      const res = await characters.save(imported);
       if (res.success) {
-        const updated = await fetchCharacters();
+        const updated = await characters.list();
         setSavedCharacters(updated);
         const match = updated.find(c => c.id === res.id);
         if (match) {
@@ -2076,7 +1956,20 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div
+      ref={sheetRootRef}
+      className="space-y-3"
+      data-sheet-locked={sheetLocked || undefined}
+      onClickCapture={lockGuard((policy, event) => policy.blocksClick(event.target))}
+      onDoubleClickCapture={lockGuard((policy, event) => policy.blocksClick(event.target))}
+      onMouseDownCapture={lockGuard((policy, event) => policy.blocksPointerDown(event.target))}
+      onKeyDownCapture={lockGuard((policy, event) => {
+        const key: React.KeyboardEvent = event as React.KeyboardEvent;
+        return policy.blocksKey(key.target, key.key, key.ctrlKey || key.metaKey);
+      })}
+      onDragStartCapture={lockGuard((policy, event) => policy.blocksClick(event.target))}
+      onDropCapture={lockGuard((policy, event) => policy.blocksInput(event.target))}
+    >
       {/* Top Banner & Character Switcher */}
       <div className="bg-surface border border-border-strong rounded-2xl p-5 shadow-xl space-y-4">
         <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-4">
@@ -2104,6 +1997,21 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
             </button>
             <div className="min-w-0 space-y-1.5">
               <div className="flex items-center space-x-2 flex-wrap">
+                <button
+                  type="button"
+                  data-lock-exempt
+                  onClick={toggleSheetLock}
+                  aria-pressed={sheetLocked}
+                  title={t(sheetLocked ? 'sheet.unlock' : 'sheet.lock')}
+                  aria-label={t(sheetLocked ? 'sheet.unlock' : 'sheet.lock')}
+                  className={`flex-shrink-0 p-1.5 rounded-lg border transition-colors print:hidden ${
+                    sheetLocked
+                      ? 'bg-status-warn-bg text-status-warn border-status-warn-border'
+                      : 'bg-elevated text-text-muted border-border-strong hover:text-text-primary hover:border-accent/60'
+                  }`}
+                >
+                  {sheetLocked ? <Lock className="w-4 h-4" /> : <LockOpen className="w-4 h-4" />}
+                </button>
                 <input
                   type="text"
                   value={charName}
@@ -2191,18 +2099,21 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
             )}
             <IconButton
               onClick={() => handleSaveProgress()}
+              data-lock-exempt
               disabled={saving}
               label={saving ? t('common.saving') : t('common.save')}
               icon={<Save className="w-4 h-4 text-accent-text" />}
             />
             <IconButton
               onClick={handleExportPdf}
+              data-lock-exempt
               data-shortcut="export-pdf"
               label={t('sheet.exportPdf')}
               icon={<FileDown className="w-4 h-4 text-accent-text" />}
             />
             <IconButton
               onClick={handleExportJson}
+              data-lock-exempt
               label={t('sheet.exportJson')}
               icon={<Download className="w-4 h-4 text-accent-text" />}
             />
@@ -2251,18 +2162,23 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
         {/* Live Combat Stats Summary: Defesas vs Percepção & Movimento */}
         <div className="space-y-3 pt-3 border-t border-border-strong tabular-nums">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
-            {/* Hit Points */}
-            <div className="lg:col-span-3 bg-inset border border-border-strong rounded-xl p-3 flex flex-col items-center justify-start text-center">
-              <div className="w-full min-w-0">
-                <span className="text-xs uppercase font-bold text-text-secondary flex items-center justify-center gap-1.5"><Heart className="w-4 h-4 text-status-danger flex-shrink-0" />{t('sheet.hitPoints')}</span>
-                <span className="text-base font-black text-white">{session.currentHp ?? effectiveMaxHp}/{effectiveMaxHp} {t('common.hp')}</span>
-                <span className="text-xs text-text-muted block">
-                  {t('sheet.perLevel', { value: hpStats.perLevelHp })}
-                  {hpBonusInfo.hasDiehard && <span className="text-status-warn ml-1 font-bold" title={t('sheet.diehardTitle')}>• {t('sheet.diehard')}</span>}
-                  {hpBonusInfo.hasToughness && <span className="text-status-success ml-1 font-bold" title={t('sheet.toughnessTitle')}>• {t('sheet.toughness')}</span>}
-                </span>
-              </div>
-            </div>
+            <HitPoints
+              key={charId}
+              t={t}
+              className="lg:col-span-3"
+              currentHp={session.currentHp ?? effectiveMaxHp}
+              maxHp={effectiveMaxHp}
+              tempHp={session.tempHp}
+              allowCurrentHpWhileLocked
+              onCurrentHpChange={updateCurrentHp}
+              onTempHpChange={updateTempHp}
+            >
+              <p className="text-center text-xs text-text-muted">
+                {t('sheet.perLevel', { value: hpStats.perLevelHp })}
+                {hpBonusInfo.hasDiehard && <span className="ml-1 font-bold text-status-warn" title={t('sheet.diehardTitle')}>• {t('sheet.diehard')}</span>}
+                {hpBonusInfo.hasToughness && <span className="ml-1 font-bold text-status-success" title={t('sheet.toughnessTitle')}>• {t('sheet.toughness')}</span>}
+              </p>
+            </HitPoints>
 
             {/* Armor Class */}
             <div className="lg:col-span-3 bg-inset border border-border-strong rounded-xl p-3 flex flex-col items-center justify-start text-center">
@@ -2274,54 +2190,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
               </div>
             </div>
 
-            {/* Saving Throws Capsule (Fortitude, Reflex, Will) */}
-            <div className="sm:col-span-2 lg:col-span-6 bg-inset border border-border-strong rounded-xl p-3 flex flex-col justify-start gap-2">
-              <span className="text-xs uppercase font-bold text-text-secondary tracking-wider flex items-center justify-center gap-1.5">
-                <Shield className="w-3.5 h-3.5 text-accent-text" />
-                <span>{t('creator.savingThrows')}</span>
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex flex-col items-center justify-start text-center">
-                  <div className="min-w-0 w-full">
-                    <button
-                      type="button"
-                      onClick={() => rollCheck(t('sheet.fortitude'), effectiveCombatStats.fortitude)}
-                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline flex items-center justify-center gap-1.5 w-full text-center cursor-pointer"
-                    >
-                      <BicepsFlexed className="w-4 h-4 text-status-warn flex-shrink-0" />{t('sheet.fortitude')}
-                    </button>
-                    <span className="text-sm font-black text-white">{signed(effectiveCombatStats.fortitude)}</span>
-                    <span className="text-xs text-text-muted block">{attributeShort(t, 'con')} · {proficiencyName(t, classProficiencies.fortitude)}</span>
-                  </div>
-                </div>
-                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex flex-col items-center justify-start text-center">
-                  <div className="min-w-0 w-full">
-                    <button
-                      type="button"
-                      onClick={() => rollCheck(t('sheet.reflex'), effectiveCombatStats.reflex)}
-                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline flex items-center justify-center gap-1.5 w-full text-center cursor-pointer"
-                    >
-                      <Footprints className="w-4 h-4 text-status-success flex-shrink-0" />{t('sheet.reflex')}
-                    </button>
-                    <span className="text-sm font-black text-white">{signed(effectiveCombatStats.reflex)}</span>
-                    <span className="text-xs text-text-muted block">{attributeShort(t, 'dex')} · {proficiencyName(t, classProficiencies.reflex)}</span>
-                  </div>
-                </div>
-                <div className="bg-surface border border-border-subtle rounded-lg px-2.5 py-1.5 flex flex-col items-center justify-start text-center">
-                  <div className="min-w-0 w-full">
-                    <button
-                      type="button"
-                      onClick={() => rollCheck(t('sheet.will'), effectiveCombatStats.will)}
-                      className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline flex items-center justify-center gap-1.5 w-full text-center cursor-pointer"
-                    >
-                      <Brain className="w-4 h-4 text-status-purple flex-shrink-0" />{t('sheet.will')}
-                    </button>
-                    <span className="text-sm font-black text-white">{signed(effectiveCombatStats.will)}</span>
-                    <span className="text-xs text-text-muted block">{attributeShort(t, 'wis')} · {proficiencyName(t, classProficiencies.will)}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <SavingThrows bonuses={effectiveCombatStats} ranks={classProficiencies} t={t} onRoll={rollAnimatedCheck} className="sm:col-span-2 lg:col-span-6" />
           </div>
 
           {/* Percepção & Movimento, Visão & Sentidos, Idiomas */}
@@ -2330,7 +2199,8 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
               <div className="bg-inset border border-border-strong rounded-xl px-3 py-2 flex flex-col items-center justify-start text-center min-w-0">
                 <button
                   type="button"
-                  onClick={() => rollCheck(t('sheet.perception'), effectiveCombatStats.perception)}
+                  data-lock-exempt
+                      onClick={() => rollCheck(t('sheet.perception'), effectiveCombatStats.perception)}
                   className="text-xs uppercase font-bold text-text-secondary hover:text-accent-text hover:underline flex items-center justify-center gap-1.5 w-full cursor-pointer"
                 >
                   <Eye className="w-4 h-4 text-status-purple flex-shrink-0" />{t('sheet.perception')}
@@ -2390,7 +2260,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
             {/* Línguas conhecidas */}
             {(() => {
               const languageList = languages.split(',').map(item => item.trim()).filter(Boolean);
-              const langInfo = parseAncestryLanguageInfo(selectedAncestry);
+              const langInfo = progressionRules.ancestryLanguages(selectedAncestry);
               const expectedLanguages = langInfo.fixed.length + langInfo.extraCount + Math.max(0, currentAttributes.int || 0);
               const addLanguage = () => {
                 const trimmed = newLanguage.trim();
@@ -2539,6 +2409,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
               type="button"
               role="tab"
               aria-selected={sheetTab === tab.id}
+              data-lock-exempt
               onClick={() => setSheetTab(tab.id)}
               className={`flex items-center gap-1.5 px-4 py-2 rounded-t-xl border border-b-0 text-xs font-bold transition-all ${
                 sheetTab === tab.id
@@ -2564,7 +2435,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
 
       {sheetTab === 'combat' && (
         <div className="space-y-3">
-          <SessionCombatPanel session={effectiveSession} maxHp={effectiveMaxHp} equippedShield={equippedShield} onChange={setSession} />
+          <SessionCombatPanel key={charId} session={effectiveSession} maxHp={effectiveMaxHp} equippedShield={equippedShield} onChange={setSession} onCurrentHpChange={updateCurrentHp} onTempHpChange={updateTempHp} />
 
           <StrikesView
             strikes={strikes}
@@ -2597,41 +2468,19 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
               const profBonus = getProficiencyBonus(rank, currentLevel);
               const condPenalty = info.attribute === 'str' ? conditionPenalties.strChecks : info.attribute === 'dex' ? conditionPenalties.dexChecks : info.attribute === 'con' ? conditionPenalties.allChecks : conditionPenalties.mentalChecks;
               const total = attrMod + profBonus + condPenalty;
+              const label = skillName(t, s);
 
               return (
-                <div
+                <SkillCard
                   key={s}
-                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-inset border border-border-subtle text-xs"
-                >
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => rollCheck(skillName(t, s), total)}
-                      className="font-bold text-text-primary hover:text-accent-text hover:underline block truncate text-left cursor-pointer"
-                    >
-                      {skillName(t, s)}
-                    </button>
-                    <span className="text-xs text-text-muted uppercase tabular-nums">
-                      {attributeShort(t, info.attribute)} ({signed(attrMod)})
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <span
-                      title={proficiencyName(t, rank)}
-                      className={`px-1.5 py-0.5 rounded text-xs font-bold border ${
-                        rank > 0
-                          ? 'bg-accent/15 text-accent-text border-accent/40'
-                          : 'bg-elevated text-text-muted border-border-subtle'
-                      }`}
-                    >
-                      {proficiencyShort(t, rank)}
-                    </span>
-                    <span className="font-bold text-sm text-accent-text min-w-[32px] text-right tabular-nums">
-                      {signed(total)}
-                    </span>
-                  </div>
-                </div>
+                  skill={s}
+                  label={label}
+                  t={t}
+                  onRoll={() => rollAnimatedCheck(label, total)}
+                  details={`${attributeShort(t, info.attribute)} (${signed(attrMod)})`}
+                  rank={rank}
+                  bonus={total}
+                />
               );
             })}
           </div>
@@ -2650,41 +2499,27 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
                   const intMod = currentAttributes.int || 0;
                   const profBonus = getProficiencyBonus(lore.rank, currentLevel);
                   const total = intMod + profBonus + conditionPenalties.mentalChecks;
+                  const label = lore.name.trim() || t('sheet.loreSkills');
                   return (
-                    <div
+                    <SkillCard
                       key={lore.id}
-                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-inset border border-border-subtle text-xs"
-                    >
-                      <div className="min-w-0">
-                        {lore.id === 'lore_scout_terrain' ? <input aria-label={t('sheet.scoutTerrainLore')} placeholder={t('sheet.scoutTerrainLore')} value={lore.name} onChange={event => setLoreSkills(previous => previous.map(item => item.id === lore.id ? { ...item, name: event.target.value } : item))} className="w-full min-w-0 bg-control rounded px-2 py-1 text-text-primary" /> : (
-                          <button
-                            type="button"
-                            onClick={() => rollCheck(lore.name, total)}
-                            className="font-bold text-text-primary hover:text-accent-text hover:underline block truncate text-left cursor-pointer"
-                          >
-                            {lore.name}
-                          </button>
-                        )}
-                        <span className="text-xs text-text-muted uppercase tabular-nums">
-                          {attributeShort(t, 'int')} ({signed(intMod)})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <span
-                          title={proficiencyName(t, lore.rank)}
-                          className={`px-1.5 py-0.5 rounded text-xs font-bold border ${
-                            lore.rank > 0
-                              ? 'bg-accent/15 text-accent-text border-accent/40'
-                              : 'bg-elevated text-text-muted border-border-subtle'
-                          }`}
-                        >
-                          {proficiencyShort(t, lore.rank)}
-                        </span>
-                        <span className="font-bold text-sm text-accent-text min-w-[32px] text-right tabular-nums">
-                          {signed(total)}
-                        </span>
-                      </div>
-                    </div>
+                      skill="lore"
+                      label={label}
+                      t={t}
+                      onRoll={() => rollAnimatedCheck(label, total)}
+                      labelControl={lore.id === 'lore_scout_terrain' ? (
+                        <input
+                          aria-label={t('sheet.scoutTerrainLore')}
+                          placeholder={t('sheet.scoutTerrainLore')}
+                          value={lore.name}
+                          onChange={event => setLoreSkills(previous => previous.map(item => item.id === lore.id ? { ...item, name: event.target.value } : item))}
+                          className="w-full min-w-0 rounded bg-control px-2 py-1 text-text-primary"
+                        />
+                      ) : undefined}
+                      details={`${attributeShort(t, 'int')} (${signed(intMod)})`}
+                      rank={lore.rank}
+                      bonus={total}
+                    />
                   );
                 })}
               </div>
@@ -2774,7 +2609,13 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
           }))}
           abilityLocked={psychicKeyAttribute !== undefined}
           conditionPenalty={conditionPenalties.mentalChecks}
-          onChange={next => setSpellcasting(previous => ({ ...previous, proficiency: next.proficiency === effectiveSpellcasting.proficiency ? previous.proficiency : next.proficiency }))}
+          locked={sheetLocked}
+          onSlotsChange={update => setSpellcasting(previous => update(new SpellSlotLedger(previous), previous))}
+          onChange={next => setSpellcasting(previous => ({
+            ...next,
+            ability: next.ability === effectiveSpellcasting.ability ? previous.ability : next.ability,
+            proficiency: next.proficiency === effectiveSpellcasting.proficiency ? previous.proficiency : next.proficiency,
+          }))}
         />
         </div>
         );
@@ -2785,7 +2626,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
       )}
 
       {sheetTab === 'companion' && (
-        <CompanionView companions={companions} characterLevel={currentLevel} onChange={setCompanions} onSave={() => handleSaveProgress()} saving={saving} />
+        <CompanionView companions={companions} characterLevel={currentLevel} onChange={setCompanions} onRollCheck={rollAnimatedCheck} onSave={() => handleSaveProgress()} saving={saving} />
       )}
 
       {sheetTab === 'feats' && (
@@ -2880,6 +2721,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
             return (
               <button
                 key={lvl}
+                data-lock-exempt
                 onClick={() => setInspectLevel(lvl)}
                 className={`relative flex flex-col items-center justify-center p-2 rounded-xl transition-all border ${
                   isSelected
@@ -3070,7 +2912,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
                   <option value="">{t('sheet.selectSkillToIncrease')}</option>
                   {ALL_SKILLS.map(s => {
                     const currentRank = skillRanks[s];
-                    const levelCap = maxSkillRankForLevel(inspectLevel);
+                    const levelCap = progressionRules.maxSkillRank(inspectLevel);
                     const atCap = currentRank >= levelCap;
                     const nextRank = Math.min(levelCap, currentRank + 1) as ProficiencyRank;
                     return (
@@ -3091,7 +2933,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
               </h4>
 
               {(() => {
-                const slots = getFeatSlotsForLevel(t, inspectLevel, selectedClass?.name || '', effectiveFreeArchetype, selectedClass?.system_json, levelData[inspectLevel]?.feats, hasVersatileHumanGeneralFeat(selectedHeritage));
+                const slots = progressionRules.featSlots(inspectLevel, selectedClass?.name || '', effectiveFreeArchetype, selectedClass?.system_json, levelData[inspectLevel]?.feats, hasVersatileHumanGeneralFeat(selectedHeritage)).map(slot => ({ ...slot, title: t(slot.titleKey, { level: slot.level }) }));
                 if (slots.length === 0) {
                   return (
                     <p className="text-xs text-text-muted italic p-3 bg-inset rounded-xl border border-border-subtle">
@@ -3323,6 +3165,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
                       >
                         <button
                           type="button"
+                          data-lock-exempt
                           onClick={() => setInspectLevel(l)}
                           className="font-bold text-text-secondary hover:text-white text-left"
                         >
@@ -3525,7 +3368,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
           slotCategory={activeSlotModal.slotCategory}
           maxLevel={activeSlotModal.maxLevel}
           characterLevel={activeLevel}
-          ruleAttributes={computeAttributesAtLevel(baseAttributes, levelData, activeSlotModal.level).mods}
+          ruleAttributes={progressionRules.attributesAtLevel(baseAttributes, levelData, activeSlotModal.level).mods}
           ruleSkills={(() => {
             const ranks = Object.fromEntries(ALL_SKILLS.map(skill => [skill, initialTrainedSkills.has(skill) ? 1 : 0])) as Record<SkillKey, ProficiencyRank>;
             if (initialOrderSkill) ranks[initialOrderSkill] = Math.max(ranks[initialOrderSkill], 1) as ProficiencyRank;
@@ -3539,7 +3382,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
                 });
               }
               (levelData[level]?.skillIncreases || []).forEach(skill => {
-                const cap = maxSkillRankForLevel(level);
+                const cap = progressionRules.maxSkillRank(level);
                 if (ranks[skill] < cap) ranks[skill] = (ranks[skill] + 1) as ProficiencyRank;
               });
               Object.entries(levelData[level]?.skillRankOverrides || {}).forEach(([skill, rank]) => { if (rank !== undefined) ranks[skill as SkillKey] = rank; });
@@ -3586,6 +3429,7 @@ export const LevelProgressionView: React.FC<LevelProgressionViewProps> = ({
           onClose={() => setCheckRoll(null)}
         />
       )}
+      {animatedCheck && <D20CheckRoll result={animatedCheck} onClose={() => setAnimatedCheck(null)} />}
     </div>
   );
 };

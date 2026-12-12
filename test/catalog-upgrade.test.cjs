@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { upgradeCatalog } = require('../electron/catalog-upgrade.cjs');
-const { startLocalServer, resolveSqlJsWasmPath } = require('../electron/apiServer.cjs');
+const { startLocalServer } = require('../electron/apiServer.cjs');
 const { ROOT, BUNDLED, skipNoBundled, tempCatalog, client } = require('./helpers.cjs');
 
 describe('upgradeCatalog', { skip: skipNoBundled }, () => {
@@ -19,12 +19,11 @@ describe('upgradeCatalog', { skip: skipNoBundled }, () => {
       const before = old.prepare('SELECT count(*) AS n FROM characters').get().n;
       old.close();
 
-      const SQL = await require('sql.js')({ locateFile: () => resolveSqlJsWasmPath() });
-      const carried = upgradeCatalog(SQL, tmp.dbPath, BUNDLED);
+      const carried = upgradeCatalog(tmp.dbPath, BUNDLED);
       assert.ok(carried.characters >= 1 && carried.feats >= 1 && carried.sources >= 1);
       assert.ok(fs.existsSync(`${tmp.dbPath}.bak`), 'backup of the previous catalog');
 
-      const db = new DatabaseSync(tmp.dbPath);
+      const db = new DatabaseSync(path.join(tmp.dir, 'user.db'));
       assert.equal(db.prepare('SELECT count(*) AS n FROM characters').get().n, before);
       assert.equal(db.prepare("SELECT name FROM feats WHERE id='custom-feat-1'").get().name, 'Mine');
       assert.equal(db.prepare("SELECT edition FROM sources WHERE name='MySource'").get().edition, '2e');

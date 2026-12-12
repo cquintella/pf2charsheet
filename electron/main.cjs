@@ -1,14 +1,17 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { startLocalServer, resolveSqlJsWasmPath } = require('./apiServer.cjs');
+const { startLocalServer } = require('./apiServer.cjs');
 const { upgradeCatalog } = require('./catalog-upgrade.cjs');
+const { PreferencesStore } = require('./preferences-store.cjs');
 
 let mainWindow = null;
 let localServer = null;
+let preferences = null;
+let developmentDatabase = null;
 
-// The catalog (pf2e.db) is replaced whenever the app version changes; user-created content and
-// legacy characters are carried over (see catalog-upgrade.cjs). A backup stays at pf2e.db.bak.
+// Catalog replacement migrates legacy content first; user.db is never replaced.
+// The first legacy snapshot and the previous catalog remain available as backups.
 async function ensureDatabasePath() {
   if (!app.isPackaged) {
     return path.resolve(__dirname, '../pf2e.db');
@@ -22,9 +25,7 @@ async function ensureDatabasePath() {
   } else {
     const installed = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : '';
     if (installed === app.getVersion()) return userDbPath;
-    const initSqlJs = require('sql.js');
-    const SQL = await initSqlJs({ locateFile: () => resolveSqlJsWasmPath() });
-    upgradeCatalog(SQL, userDbPath, bundledDbPath);
+    upgradeCatalog(userDbPath, bundledDbPath);
   }
   fs.writeFileSync(markerPath, app.getVersion());
   return userDbPath;
@@ -40,8 +41,16 @@ async function createWindow() {
     const iconsDir = app.isPackaged
       ? path.join(distDir, 'assets/icons/spells')
       : path.resolve(__dirname, '../public/assets/icons/spells');
-    localServer = await startLocalServer({ dbPath, distDir, iconsDir, dataDir: app.getPath('userData') });
+    if (!localServer) localServer = await startLocalServer({ dbPath, distDir, iconsDir, dataDir: app.getPath('userData') });
+    preferences = localServer.preferences;
     targetUrl = `http://127.0.0.1:${localServer.port}`;
+  }
+
+  if (isViteDev && !developmentDatabase) {
+    const { ApplicationDatabase } = require('./storage/application-database.cjs');
+    const dbPath = process.env.SQLITE_DB_PATH || path.resolve(__dirname, '../pf2e.db');
+    developmentDatabase = new ApplicationDatabase({ dbPath, userDbPath: process.env.USER_DB_PATH });
+    preferences = new PreferencesStore(developmentDatabase, app.getPath('userData'));
   }
 
   mainWindow = new BrowserWindow({
@@ -91,6 +100,22 @@ async function createWindow() {
 }
 
 app.whenReady().then(() => {
+  ipcMain.on('preferences', (event, action, key, value) => {
+    try {
+      if (!mainWindow || event.sender !== mainWindow.webContents
+        || event.senderFrame !== mainWindow.webContents.mainFrame) {
+        throw new Error('Unauthorized preferences request');
+      }
+      if (action === 'get') event.returnValue = { value: preferences.getItem(key) };
+      else if (action === 'set') {
+        preferences.setItem(key, value);
+        event.returnValue = { value: null };
+      } else throw new Error('Unknown preferences operation');
+    } catch (error) {
+      console.error('Preferences request failed:', error);
+      event.returnValue = { error: error.message };
+    }
+  });
   createWindow();
 
   app.on('activate', () => {
@@ -99,6 +124,7 @@ app.whenReady().then(() => {
 });
 
 app.on('will-quit', () => {
+  developmentDatabase?.close();
   if (localServer) {
     localServer.close();
     localServer = null;

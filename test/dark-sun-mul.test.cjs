@@ -61,6 +61,7 @@ test('Mul import rejects an action cost that disagrees with its orc counterpart'
   const catalog = tempCatalog();
   try {
     const db = new DatabaseSync(catalog.dbPath);
+    const before = db.prepare("SELECT * FROM feats WHERE id LIKE 'dark-sun-mul-feat-%' ORDER BY id").all();
     db.prepare("UPDATE feats SET action_type = 'passive' WHERE name = 'Orc Ferocity'").run();
     db.close();
     const result = importMul(catalog.dbPath);
@@ -68,7 +69,7 @@ test('Mul import rejects an action cost that disagrees with its orc counterpart'
     assert.match(result.stderr, /Mul Ferocity: declared reaction, but Orc Ferocity is passive/);
     const after = new DatabaseSync(catalog.dbPath, { readOnly: true });
     try {
-      assert.equal(after.prepare("SELECT count(*) AS n FROM feats WHERE id LIKE 'dark-sun-mul-feat-%'").get().n, 0, 'transaction rolled back');
+      assert.deepEqual(after.prepare("SELECT * FROM feats WHERE id LIKE 'dark-sun-mul-feat-%' ORDER BY id").all(), before, 'transaction rolled back');
     } finally { after.close(); }
   } finally { catalog.cleanup(); }
 });

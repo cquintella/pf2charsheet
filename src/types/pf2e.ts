@@ -242,6 +242,11 @@ export interface LoreSkillEntry {
 
 export type HpProgressionMode = 'full' | 'average' | 'roll';
 
+export interface PreparedSpellSlot {
+  spell?: Pick<SpellItem, 'id' | 'name'>;
+  spent: boolean;
+}
+
 export interface CharacterSpellcastingState {
   tradition: string;
   ability: AttributeKey;
@@ -249,6 +254,7 @@ export interface CharacterSpellcastingState {
   spellbookId?: string;
   slotsMax: Record<number, number>;
   slotsUsed: Record<number, number>;
+  preparedSlots?: Record<number, PreparedSpellSlot[]>;
   signatureSpells: string[];
 }
 
@@ -369,6 +375,7 @@ export interface CharacterCompanion {
   senses: string;
   currentHp: number;
   maxHp: number;
+  tempHp?: number;
   ac: number;
   fortitude: number;
   reflex: number;

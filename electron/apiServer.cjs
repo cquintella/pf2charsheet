@@ -24,85 +24,6 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
-function resolveSqlJsWasmPath() {
-  const pkgDist = path.dirname(require.resolve('sql.js'));
-  const candidate = path.join(pkgDist, 'sql-wasm.wasm');
-  const unpacked = candidate.replace('app.asar', 'app.asar.unpacked');
-  if (fs.existsSync(unpacked)) return unpacked;
-  return candidate;
-}
-
-function createDbAdapter(sqlDb, dbPath) {
-  let inTransaction = false;
-  const persist = () => {
-    const data = Buffer.from(sqlDb.export());
-    const tmpPath = `${dbPath}.tmp`;
-    fs.writeFileSync(tmpPath, data);
-    fs.renameSync(tmpPath, dbPath);
-  };
-
-  return {
-    prepare(sql) {
-      return {
-        all(...rawParams) {
-          const params = rawParams.map((p) => (p === undefined ? null : p));
-          const stmt = sqlDb.prepare(sql);
-          try {
-            stmt.bind(params);
-            const rows = [];
-            while (stmt.step()) {
-              rows.push(stmt.getAsObject());
-            }
-            return rows;
-          } finally {
-            stmt.free();
-          }
-        },
-        get(...rawParams) {
-          const params = rawParams.map((p) => (p === undefined ? null : p));
-          const stmt = sqlDb.prepare(sql);
-          try {
-            stmt.bind(params);
-            if (!stmt.step()) return undefined;
-            return stmt.getAsObject();
-          } finally {
-            stmt.free();
-          }
-        },
-        run(...rawParams) {
-          const params = rawParams.map((p) => (p === undefined ? null : p));
-          const stmt = sqlDb.prepare(sql);
-          try {
-            stmt.bind(params);
-            stmt.step();
-          } finally {
-            stmt.free();
-          }
-          if (!inTransaction) persist();
-        },
-      };
-    },
-    transaction(callback) {
-      sqlDb.run('BEGIN');
-      inTransaction = true;
-      try {
-        const result = callback();
-        sqlDb.run('COMMIT');
-        inTransaction = false;
-        persist();
-        return result;
-      } catch (error) {
-        if (inTransaction) sqlDb.run('ROLLBACK');
-        inTransaction = false;
-        throw error;
-      }
-    },
-    close() {
-      sqlDb.close();
-    },
-  };
-}
-
 const MAX_JSON_BODY_BYTES = 5 * 1024 * 1024;
 
 function readJsonBody(req) {
@@ -139,77 +60,18 @@ function sendJson(res, payload, statusCode = 200) {
   res.end(JSON.stringify(payload));
 }
 
-const USER_SCHEMA = `
-CREATE TABLE IF NOT EXISTS characters (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  level INTEGER DEFAULT 1,
-  ancestry TEXT,
-  heritage TEXT,
-  background TEXT,
-  class TEXT,
-  subclass TEXT,
-  data_json TEXT NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS spellbooks (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  tradition TEXT DEFAULT 'arcane',
-  caster_class TEXT,
-  description TEXT,
-  spells_json TEXT DEFAULT '[]',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_spellbooks_updated ON spellbooks(updated_at);
-`;
-
-/**
- * Opens user.db (characters + spellbooks). On first run (user_version = 0) copies the rows
- * that older versions kept inside the catalog DB. The old rows are left untouched there.
- */
-function openUserDb(SQL, userDbPath, catalogDb) {
-  const exists = fs.existsSync(userDbPath);
-  const sqlDb = exists ? new SQL.Database(fs.readFileSync(userDbPath)) : new SQL.Database();
-  sqlDb.exec(USER_SCHEMA);
-  const userDb = createDbAdapter(sqlDb, userDbPath);
-  const version = userDb.prepare('PRAGMA user_version').get().user_version;
-  if (version === 0) {
-    userDb.transaction(() => {
-      for (const table of ['characters', 'spellbooks']) {
-        const hasTable = catalogDb.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(table);
-        if (!hasTable) continue;
-        const rows = catalogDb.prepare(`SELECT * FROM ${table}`).all();
-        for (const row of rows) {
-          const columns = Object.keys(row);
-          userDb.prepare(`INSERT OR IGNORE INTO ${table} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`)
-            .run(...columns.map((c) => row[c]));
-        }
-      }
-      sqlDb.run('PRAGMA user_version = 1');
-    });
-  }
-  return userDb;
-}
-
-async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir, dataDir = path.dirname(dbPath) }) {
-  const initSqlJs = require('sql.js');
-  const wasmPath = resolveSqlJsWasmPath();
-  const SQL = await initSqlJs({
-    locateFile: () => wasmPath,
-  });
-
-  const fileBuffer = fs.readFileSync(dbPath);
-  const sqlDb = new SQL.Database(fileBuffer);
-  const db = createDbAdapter(sqlDb, dbPath);
-  const userDb = openUserDb(SQL, userDbPath || path.join(path.dirname(dbPath), 'user.db'), db);
-  db.prepare("CREATE TABLE IF NOT EXISTS sources (name TEXT PRIMARY KEY COLLATE NOCASE, edition TEXT NOT NULL DEFAULT '')").run();
-  if (!db.prepare('PRAGMA table_info(sources)').all().some(column => column.name === 'edition')) db.prepare("ALTER TABLE sources ADD COLUMN edition TEXT NOT NULL DEFAULT ''").run();
+async function createApiApplication({ dbPath, userDbPath, distDir, iconsDir, dataDir = path.dirname(dbPath) }) {
+  const { ApplicationDatabase } = require('./storage/application-database.cjs');
+  const { PreferencesStore } = require('./preferences-store.cjs');
+  const db = new ApplicationDatabase({ dbPath, userDbPath });
+  const userDb = db;
+  const origins = new (require('./origin-catalog.cjs').OriginCatalog)(db);
+  let preferences;
+  try { preferences = new PreferencesStore(db, dataDir); }
+  catch (error) { db.close(); throw error; }
 
   const portraits = new (require('./portrait-package.cjs').PortraitPackage)(dataDir);
-  const server = http.createServer(async (req, res) => {
+  const handle = async (req, res, next) => {
     const parsedUrl = url.parse(req.url || '/', true);
     // url.parse() returns the legacy Url object, which has no searchParams.
     parsedUrl.searchParams = new URLSearchParams(parsedUrl.search || "");
@@ -221,6 +83,29 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir, dataDir
       /* keep raw pathname */
     }
     const method = req.method || 'GET';
+
+    const originRoute = pathname.match(/^\/api\/origins\/(ancestry|heritage|background)(?:\/([^/]+))?$/);
+    if (originRoute) {
+      const [, kind, id] = originRoute;
+      try {
+        if (method === 'GET' && !id) return sendJson(res, origins.list(kind));
+        if ((method === 'POST' && !id) || (method === 'PUT' && id)) {
+          const savedId = origins.save(kind, await readJsonBody(req), id);
+          return savedId ? sendJson(res, { id: savedId }, id ? 200 : 201) : sendJson(res, { error: 'Not found' }, 404);
+        }
+        if (method === 'DELETE' && id) return origins.remove(kind,id) ? sendJson(res, { success: true }) : sendJson(res, { error: 'Not found' }, 404);
+        return sendJson(res, { error: 'Method not allowed' }, 405);
+      } catch (error) { return sendJson(res, { error: error.message }, 400); }
+    }
+
+    if (pathname === '/api/preferences' && method === 'GET') return sendJson(res, preferences.all());
+    if (pathname === '/api/preferences' && method === 'POST') {
+      try {
+        const input = await readJsonBody(req);
+        preferences.save(input.values, input.onlyMissing === true);
+        return sendJson(res, preferences.all());
+      } catch (error) { return sendJson(res, { error: error.message }, 400); }
+    }
 
     if (pathname === '/api/sources' && method === 'GET') {
       try {
@@ -342,7 +227,7 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir, dataDir
       readJsonBody(req).then(data => {
         try {
           if (method === 'DELETE') {
-            db.prepare('DELETE FROM animals WHERE id = ?').run(String(data.id || ''));
+            db.remove('animals', String(data.id || ''));
             return sendJson(res, { success: true });
           }
           const name = String(data.name || '').trim();
@@ -483,7 +368,7 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir, dataDir
           try {
             const img = data.img;
             if (!img) return sendJson(res, { error: 'Campo img obrigatorio' }, 400);
-            db.prepare('UPDATE items SET img = ? WHERE id = ?').run(img, id);
+            db.transaction(() => { db.edit('items', id); db.prepare('UPDATE items SET img = ? WHERE id = ?').run(img, id); });
             return sendJson(res, { success: true, img });
           } catch (err) {
             return sendJson(res, { error: err.message }, 500);
@@ -1017,11 +902,14 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir, dataDir
       }
     }
 
+    if (pathname.startsWith('/api/')) return sendJson(res, { error: 'Not found' }, 404);
+    if (next) return next();
+
     // STATIC FILE SERVING FROM distDir
     const relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     const resolvedDist = path.resolve(distDir);
     let filePath = path.resolve(resolvedDist, relPath);
-    if (!filePath.startsWith(resolvedDist)) {
+    if (filePath !== resolvedDist && !filePath.startsWith(resolvedDist + path.sep)) {
       res.statusCode = 403;
       res.end('Forbidden');
       return;
@@ -1034,22 +922,29 @@ async function startLocalServer({ dbPath, userDbPath, distDir, iconsDir, dataDir
     const ext = path.extname(filePath).toLowerCase();
     res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
     fs.createReadStream(filePath).pipe(res);
-  });
+  };
+  return { handle, preferences, close: () => db.close() };
+}
 
+async function startLocalServer(options) {
+  const application = await createApiApplication(options);
+  const server = http.createServer((req, res) => {
+    application.handle(req, res).catch(error => {
+      console.error('API request failed:', error);
+      if (!res.headersSent) sendJson(res, { error: 'Internal server error' }, 500);
+      else res.destroy();
+    });
+  });
   return new Promise((resolve, reject) => {
-    server.on('error', reject);
+    server.once('error', error => { application.close(); reject(error); });
     server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
       resolve({
-        port: address.port,
-        close: () => {
-          server.close();
-          userDb.close();
-          db.close();
-        },
+        port: server.address().port,
+        preferences: application.preferences,
+        close: () => { server.close(); application.close(); },
       });
     });
   });
 }
 
-module.exports = { startLocalServer, createDbAdapter, resolveSqlJsWasmPath };
+module.exports = { startLocalServer, createApiApplication };

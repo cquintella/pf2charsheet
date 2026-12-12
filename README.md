@@ -36,7 +36,42 @@ Installation creates `pf2e.db` with the required schema if it does not exist yet
 npm run db:init
 ```
 
-The database is local and not tracked by Git. It stores your characters and spellbooks, so include it in your personal backups.
+All data stays local and is excluded from Git:
+
+- `pf2e.db`: distributed catalog, opened read-only by the application.
+- `user.db`: characters, spellbooks, preferences, homebrew, catalog overrides and deletions.
+- Personal portraits and plugins remain in separate directories.
+
+Web and Electron share the same backend. In development, `user.db` lives beside
+`pf2e.db`; packaged Electron uses `userData`. Vite accepts `SQLITE_DB_PATH` and
+`USER_DB_PATH` overrides. Close the application before backing up `user.db` and the
+portrait/plugin directories. With active connections, SQLite may keep recent writes
+in `user.db-wal`, so copying only the `.db` while running is not a complete backup.
+
+### Homebrew and overrides
+
+**Ancestries and backgrounds** supports creating and editing ancestries, heritages
+and backgrounds. Existing equipment, feat, spell and creature editors use the same
+user overlay. Homebrew receives its own ID; edits to distributed content keep the
+original ID and override it. Deletions survive catalog updates. Existing character
+sheets retain their saved content snapshots.
+
+### Migration
+
+First launch migrates legacy characters, spellbooks, sources and entries with custom
+IDs. Existing v1 user databases receive a `user.db.pre-overlay.bak` backup. Saves from
+the old web backend are reconciled by update timestamp. Original data is retained.
+
+Catalog replacement preserves the first legacy snapshot as `pf2e.db.pre-user-overlay.bak`
+and the previous catalog as `pf2e.db.bak`. **TODO: pre-existing edits to official IDs
+cannot be identified automatically without their original catalog revision.** They
+remain in the legacy catalog/backup; automatic override preservation applies to edits
+made through the new user overlay.
+
+Legacy `preferences.json` is imported without replacing preferences already in
+`user.db`, and the old file is retained. Current-origin `localStorage` values migrate
+when used; values from other old ports cannot be recovered automatically. The browser
+retains a local copy for replaying pending writes; `user.db` is the authoritative store.
 
 ## Compendium Data
 

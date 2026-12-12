@@ -1,5 +1,8 @@
-import { PortraitPickerModal } from './components/PortraitPickerModal';
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import type { SheetGuard } from './components/LevelProgressionView';
+import type { ThemeName, WallpaperMode } from './components/SettingsModal';
+import { characters } from './services/characters';
+import { preferences } from './services/preferences';
+import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { 
   SpellFilters, 
   SpellItem, 
@@ -14,26 +17,12 @@ import {
   fetchSpells, 
   fetchSpellById,
   fetchSpellMetadata, 
-  fetchCharacters, 
-  saveCharacter,
-  deleteCharacter,
   deleteCatalogEntry
 } from './services/api';
 import { EquipmentItem } from './types/pf2e';
 import { SpellFiltersBar } from './components/SpellFiltersBar';
 import { SpellCard } from './components/SpellCard';
 import { SpellTableView } from './components/SpellTableView';
-import { SpellDetailModal } from './components/SpellDetailModal';
-import { CatalogEditorModal } from './components/CatalogEditorModal';
-import { SourcesView } from './components/SourcesView';
-import { SpellbookBuilderView } from './components/SpellbookBuilderView';
-import { CharacterCreatorView } from './components/CharacterCreatorView';
-import { LevelProgressionView, SheetGuard } from './components/LevelProgressionView';
-import { EquipmentExplorerView } from './components/EquipmentExplorerView';
-import { CreatureCompendiumView } from './components/CreatureCompendiumView';
-import { FeatExplorerView } from './components/FeatExplorerView';
-import { SettingsModal, ThemeName, WallpaperMode } from './components/SettingsModal';
-import { DiceRollerModal } from './components/DiceRollerModal';
 import { HpProgressionMode } from './types/pf2e';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { SplashScreen } from './components/SplashScreen';
@@ -69,6 +58,19 @@ import {
   ExternalLink
 } from 'lucide-react';
 
+const PortraitPickerModal = lazy(() => import('./components/PortraitPickerModal').then(module => ({ default: module.PortraitPickerModal })));
+const SpellDetailModal = lazy(() => import('./components/SpellDetailModal').then(module => ({ default: module.SpellDetailModal })));
+const CatalogEditorModal = lazy(() => import('./components/CatalogEditorModal').then(module => ({ default: module.CatalogEditorModal })));
+const SourcesView = lazy(() => import('./components/SourcesView').then(module => ({ default: module.SourcesView })));
+const SpellbookBuilderView = lazy(() => import('./components/SpellbookBuilderView').then(module => ({ default: module.SpellbookBuilderView })));
+const CharacterCreatorView = lazy(() => import('./components/CharacterCreatorView').then(module => ({ default: module.CharacterCreatorView })));
+const LevelProgressionView = lazy(() => import('./components/LevelProgressionView').then(module => ({ default: module.LevelProgressionView })));
+const EquipmentExplorerView = lazy(() => import('./components/EquipmentExplorerView').then(module => ({ default: module.EquipmentExplorerView })));
+const CreatureCompendiumView = lazy(() => import('./components/CreatureCompendiumView').then(module => ({ default: module.CreatureCompendiumView })));
+const FeatExplorerView = lazy(() => import('./components/FeatExplorerView').then(module => ({ default: module.FeatExplorerView })));
+const SettingsModal = lazy(() => import('./components/SettingsModal').then(module => ({ default: module.SettingsModal })));
+const DiceRollerModal = lazy(() => import('./components/DiceRollerModal').then(module => ({ default: module.DiceRollerModal })));
+const OriginsView = lazy(() => import('./components/OriginsView').then(module => ({ default: module.OriginsView })));
 const INITIAL_FILTERS: SpellFilters = {
   search: '',
   rank: 'all',
@@ -89,14 +91,14 @@ export const App: React.FC = () => {
   const [showDiceRoller, setShowDiceRoller] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
   const handleSplashDone = useCallback(() => setShowSplash(false), []);
-  const [activeTab, setActiveTabValue] = useState<'creator' | 'levels' | 'catalog' | 'feats' | 'items' | 'creatures' | 'spellbooks' | 'sources'>('levels');
+  const [activeTab, setActiveTabValue] = useState<'creator' | 'levels' | 'catalog' | 'feats' | 'items' | 'creatures' | 'spellbooks' | 'sources' | 'origins'>('levels');
   const [levelsInitialTab, setLevelsInitialTab] = useState<'combat' | 'progression' | undefined>(undefined);
   const [theme, setTheme] = useState<ThemeName>(() => {
-    try { const value = localStorage.getItem('pf2e_theme'); return value === 'light' || value === 'dark' || value === 'glass' ? value : 'current'; } catch { return 'current'; }
+    try { const value = preferences.getItem('pf2e_theme'); return value === 'light' || value === 'dark' || value === 'glass' ? value : 'current'; } catch { return 'current'; }
   });
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('pf2e_theme', theme); } catch { /* A escolha permanece ativa nesta sessão. */ }
+    try { preferences.setItem('pf2e_theme', theme); } catch { /* A escolha permanece ativa nesta sessão. */ }
   }, [theme]);
   const [showPortraitLibrary, setShowPortraitLibrary] = useState(false);
   const [portraitDb, setPortraitDb] = useState<PortraitDbSource>(() => getSelectedPortraitDb());
@@ -105,36 +107,36 @@ export const App: React.FC = () => {
   }, [portraitDb]);
   const [hpMode, setHpMode] = useState<HpProgressionMode>(() => {
     try {
-      const value = localStorage.getItem('pf2e_hp_mode');
+      const value = preferences.getItem('pf2e_hp_mode');
       return value === 'average' || value === 'roll' ? value : 'full';
     } catch {
       return 'full';
     }
   });
   useEffect(() => {
-    try { localStorage.setItem('pf2e_hp_mode', hpMode); } catch { /* ignore */ }
+    try { preferences.setItem('pf2e_hp_mode', hpMode); } catch { /* ignore */ }
   }, [hpMode]);
   const [freeArchetypeOption, setFreeArchetypeOption] = useState<boolean>(() => {
-    try { return localStorage.getItem('pf2e_free_archetype') === 'true'; } catch { return false; }
+    try { return preferences.getItem('pf2e_free_archetype') === 'true'; } catch { return false; }
   });
   useEffect(() => {
-    try { localStorage.setItem('pf2e_free_archetype', String(freeArchetypeOption)); } catch { /* ignore */ }
+    try { preferences.setItem('pf2e_free_archetype', String(freeArchetypeOption)); } catch { /* ignore */ }
   }, [freeArchetypeOption]);
   const [extraAttributesOption, setExtraAttributesOption] = useState<boolean>(() => {
-    try { return localStorage.getItem('pf2e_extra_attributes') === 'true'; } catch { return false; }
+    try { return preferences.getItem('pf2e_extra_attributes') === 'true'; } catch { return false; }
   });
   useEffect(() => {
-    try { localStorage.setItem('pf2e_extra_attributes', String(extraAttributesOption)); } catch { /* ignore */ }
+    try { preferences.setItem('pf2e_extra_attributes', String(extraAttributesOption)); } catch { /* ignore */ }
   }, [extraAttributesOption]);
   const [pdfTemplate, setPdfTemplate] = useState<'standard' | 'master'>(() => {
-    try { return localStorage.getItem('pf2e_pdf_template') === 'master' ? 'master' : 'standard'; } catch { return 'standard'; }
+    try { return preferences.getItem('pf2e_pdf_template') === 'master' ? 'master' : 'standard'; } catch { return 'standard'; }
   });
   useEffect(() => {
-    try { localStorage.setItem('pf2e_pdf_template', pdfTemplate); } catch { /* ignore */ }
+    try { preferences.setItem('pf2e_pdf_template', pdfTemplate); } catch { /* ignore */ }
   }, [pdfTemplate]);
   const [wallpaperImage, setWallpaperImage] = useState<string | null>(() => {
     try {
-      const saved = localStorage.getItem('pf2e_wallpaper_image');
+      const saved = preferences.getItem('pf2e_wallpaper_image');
       if (saved === 'none') return null;
       return saved || '/assets/wallpaper1.png';
     } catch {
@@ -143,15 +145,15 @@ export const App: React.FC = () => {
   });
   useEffect(() => {
     try {
-      if (wallpaperImage) localStorage.setItem('pf2e_wallpaper_image', wallpaperImage);
-      else localStorage.setItem('pf2e_wallpaper_image', 'none');
+      if (wallpaperImage) preferences.setItem('pf2e_wallpaper_image', wallpaperImage);
+      else preferences.setItem('pf2e_wallpaper_image', 'none');
     } catch { /* ignore */ }
   }, [wallpaperImage]);
   const [wallpaperMode, setWallpaperMode] = useState<WallpaperMode>(() => {
-    try { return localStorage.getItem('pf2e_wallpaper_mode') === 'tiled' ? 'tiled' : 'scaled'; } catch { return 'scaled'; }
+    try { return preferences.getItem('pf2e_wallpaper_mode') === 'tiled' ? 'tiled' : 'scaled'; } catch { return 'scaled'; }
   });
   useEffect(() => {
-    try { localStorage.setItem('pf2e_wallpaper_mode', wallpaperMode); } catch { /* ignore */ }
+    try { preferences.setItem('pf2e_wallpaper_mode', wallpaperMode); } catch { /* ignore */ }
   }, [wallpaperMode]);
   const [filters, setFilters] = useState<SpellFilters>(INITIAL_FILTERS);
   const [metadata, setMetadata] = useState<SpellMetadata | null>(null);
@@ -236,7 +238,7 @@ export const App: React.FC = () => {
   // Left Sidebar: Resizable Width & Collapse State
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
-      const stored = localStorage.getItem('pf2e_sidebar_width');
+      const stored = preferences.getItem('pf2e_sidebar_width');
       if (stored) {
         const val = parseInt(stored, 10);
         if (!isNaN(val) && val >= 200 && val <= 480) return val;
@@ -247,7 +249,7 @@ export const App: React.FC = () => {
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
-      const stored = localStorage.getItem('pf2e_sidebar_collapsed');
+      const stored = preferences.getItem('pf2e_sidebar_collapsed');
       if (stored) return JSON.parse(stored);
     } catch (e) {}
     return false;
@@ -259,7 +261,7 @@ export const App: React.FC = () => {
     setIsSidebarCollapsed((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem('pf2e_sidebar_collapsed', JSON.stringify(next));
+        preferences.setItem('pf2e_sidebar_collapsed', JSON.stringify(next));
       } catch (e) {}
       return next;
     });
@@ -280,7 +282,7 @@ export const App: React.FC = () => {
       window.removeEventListener('mouseup', onMouseUp);
       setSidebarWidth((current) => {
         try {
-          localStorage.setItem('pf2e_sidebar_width', String(current));
+          preferences.setItem('pf2e_sidebar_width', String(current));
         } catch (e) {}
         return current;
       });
@@ -305,15 +307,15 @@ export const App: React.FC = () => {
     };
   }, [isCharPopoverOpen]);
 
-  // Favorites state persisted in localStorage
+  // Favorites state persisted in preferences
   const [favorites, setFavorites] = useState<Set<string>>(() => {
     try {
-      const stored = localStorage.getItem('pf2e_favorite_spells');
+      const stored = preferences.getItem('pf2e_favorite_spells');
       if (stored) {
         return new Set(JSON.parse(stored));
       }
     } catch (e) {
-      console.error('Falha ao ler favoritos do localStorage:', e);
+      console.error('Failed to read favorite spell preferences:', e);
     }
     return new Set<string>();
   });
@@ -327,7 +329,7 @@ export const App: React.FC = () => {
         next.add(spellId);
       }
       try {
-        localStorage.setItem('pf2e_favorite_spells', JSON.stringify(Array.from(next)));
+        preferences.setItem('pf2e_favorite_spells', JSON.stringify(Array.from(next)));
       } catch (e) {}
       return next;
     });
@@ -345,7 +347,7 @@ export const App: React.FC = () => {
   // Refresh saved characters list
   const refreshCharacters = useCallback(async () => {
     try {
-      const chars = await fetchCharacters();
+      const chars = await characters.list();
       setSavedCharacters(chars);
       setActiveCharId((prev) => (chars.length > 0 && !prev ? chars[0].id : prev));
     } catch (e) {
@@ -355,8 +357,8 @@ export const App: React.FC = () => {
 
   const handleDeleteCharacter = useCallback(async (id: string) => {
     try {
-      await deleteCharacter(id);
-      const chars = await fetchCharacters();
+      await characters.remove(id);
+      const chars = await characters.list();
       setSavedCharacters(chars);
       if (activeCharId === id) {
         setActiveCharId(chars.length > 0 ? chars[0].id : '');
@@ -393,7 +395,7 @@ export const App: React.FC = () => {
       } else {
         items.push({ id: crypto.randomUUID(), item, quantity: 1, equipped: false });
       }
-      await saveCharacter({
+      await characters.save({
         id: activeCharacter.id,
         name: activeCharacter.name,
         level: activeCharacter.level,
@@ -412,7 +414,7 @@ export const App: React.FC = () => {
 
   const handleAddCreatureCompanion = useCallback(async (creature: CreatureItem) => {
     if (!activeCharacter) throw new Error('No active character');
-    const records = await fetchCharacters() as SavedCharacterRecord[];
+    const records = await characters.list() as SavedCharacterRecord[];
     const character = records.find(record => record.id === activeCharacter.id);
     if (!character) throw new Error('Character not found');
     const data = JSON.parse(character.data_json || '{}');
@@ -429,7 +431,7 @@ export const App: React.FC = () => {
       fortitude: creature.fortitude, reflex: creature.reflex, will: creature.will, perception: creature.perception,
       attributes, attacks: '', support: '', notes: '',
     };
-    await saveCharacter({ id: character.id, name: character.name, level: character.level, ancestry: character.ancestry, heritage: character.heritage, background: character.background, class: character.class, subclass: character.subclass, data: { ...data, companions: [...(Array.isArray(data.companions) ? data.companions : []), companion] } });
+    await characters.save({ id: character.id, name: character.name, level: character.level, ancestry: character.ancestry, heritage: character.heritage, background: character.background, class: character.class, subclass: character.subclass, data: { ...data, companions: [...(Array.isArray(data.companions) ? data.companions : []), companion] } });
     await refreshCharacters();
   }, [activeCharacter, refreshCharacters]);
 
@@ -534,6 +536,7 @@ export const App: React.FC = () => {
   };
 
   return (
+    <Suspense fallback={<div role="status" className="p-8 text-text-primary">{t('common.loading')}</div>}>
     <div
       className={`app-shell h-screen bg-canvas text-text-primary flex flex-col md:flex-row font-sans overflow-hidden ${isResizing ? 'select-none cursor-col-resize' : ''}`}
       style={theme === 'glass' && wallpaperImage ? {
@@ -689,6 +692,7 @@ export const App: React.FC = () => {
               <button onClick={() => { setActiveTab('creatures'); setIsMobileMenuOpen(false); }} className={`p-2.5 rounded-xl transition-all ${activeTab === 'creatures' ? 'bg-accent text-black shadow-md' : 'text-text-secondary hover:text-white hover:bg-elevated'}`} title={t('nav.creatures')} aria-label={t('nav.creatures')}>
                 <PawPrint className="w-5 h-5" />
               </button>
+              <button onClick={() => { setActiveTab('origins'); setIsMobileMenuOpen(false); }} className="p-2.5 rounded-xl text-text-secondary hover:bg-elevated" title={t('origins.title')} aria-label={t('origins.title')}><UserPlus className="w-5 h-5" /></button>
               <button onClick={() => { setActiveTab('sources'); setIsMobileMenuOpen(false); }} className={`p-2.5 rounded-xl transition-all ${activeTab === 'sources' ? 'bg-accent text-black shadow-md' : 'text-text-secondary hover:text-white hover:bg-elevated'}`} title={t('sources.title')} aria-label={t('sources.title')}>
                 <Database className="w-5 h-5" />
               </button>
@@ -1039,6 +1043,7 @@ export const App: React.FC = () => {
                   <span className="min-w-0 line-clamp-2 leading-snug">{t('nav.creatures')}</span>
                 </button>
                 <button type="button" onClick={() => { setShowPortraitLibrary(true); setIsMobileMenuOpen(false); }} className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-base font-bold text-left text-text-secondary hover:text-white hover:bg-elevated"><ImageIcon className="w-4 h-4 flex-shrink-0" /><span>{t('portrait.library')}</span></button>
+                <button onClick={() => { setActiveTab('origins'); setIsMobileMenuOpen(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-base font-bold text-left text-text-secondary hover:bg-elevated"><UserPlus className="w-4 h-4 flex-shrink-0" /><span>{t('origins.title')}</span></button>
                 <button onClick={() => { setActiveTab('sources'); setIsMobileMenuOpen(false); }} className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-base font-bold transition-all text-left ${activeTab === 'sources' ? 'bg-accent text-black shadow-md' : 'text-text-secondary hover:text-white hover:bg-elevated'}`}>
                   <Database className="w-4 h-4 flex-shrink-0" />
                   <span className="min-w-0 line-clamp-2 leading-snug">{t('sources.title')}</span>
@@ -1096,6 +1101,7 @@ export const App: React.FC = () => {
         } : undefined}
         className="flex-1 h-full overflow-y-auto bg-canvas flex flex-col print:h-auto print:overflow-visible print:bg-white print:text-black"
       >
+        <Suspense fallback={<p role="status" className="p-8">{t('common.loading')}</p>}>
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
           {spellError && <p role="alert" className="rounded-lg border border-status-danger-border bg-status-danger-bg p-3 text-status-danger">{spellError}</p>}
           {activeTab === 'creator' ? (
@@ -1130,6 +1136,8 @@ export const App: React.FC = () => {
               onCharactersChanged={refreshCharacters}
               onDeleteCharacter={(char) => setConfirmDeleteChar(char)}
             />
+          ) : activeTab === 'origins' ? (
+            <OriginsView />
           ) : activeTab === 'feats' ? (
             /* FEATS EXPLORER VIEW (7,213 FEATS) */
             <FeatExplorerView characterLevel={activeCharacter?.level} />
@@ -1233,6 +1241,7 @@ export const App: React.FC = () => {
             </>
           )}
         </div>
+        </Suspense>
       </main>
 
       {/* Floating Scroll to Top Button */}
@@ -1260,6 +1269,7 @@ export const App: React.FC = () => {
       </div>}
 
       {showSplash && <SplashScreen onDone={handleSplashDone} />}
+      <Suspense fallback={<p role="status" className="fixed bottom-4 right-4 p-3 bg-surface">{t('common.loading')}</p>}>
       {showSettings && (
         <SettingsModal
           theme={theme}
@@ -1316,6 +1326,8 @@ export const App: React.FC = () => {
           onDelete={spellWorking || activeTab !== 'catalog' ? undefined : () => { setSpellDelete(selectedSpell); setSelectedSpell(null); }}
         />
       )}
+      </Suspense>
     </div>
+    </Suspense>
   );
 };

@@ -1,3 +1,4 @@
+import { characters } from '../services/characters';
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { 
   AncestryItem, 
@@ -14,11 +15,8 @@ import {
   fetchHeritages,
   fetchBackgrounds, 
   fetchClasses, 
-  fetchCharacters, 
   fetchFeats,
   fetchFeatById,
-  saveCharacter, 
-  deleteCharacter 
 } from '../services/api';
 import { 
   resolvePf2eIcon, 
@@ -42,7 +40,8 @@ import { PortraitPickerModal } from './PortraitPickerModal';
 import { PsychicMindSelector } from './PsychicMindSelector';
 import { getCharacterPortrait, resolvePortraitSrc } from '../utils/portrait';
 import { PSYCHIC_MIND_ATTRIBUTES } from '../utils/psychic';
-import { MessageKey } from '../i18n/Translator';
+import { CharacterCreationRules } from '../domain/CharacterCreationRules';
+const creationRules: CharacterCreationRules = new CharacterCreationRules();
 import { attributeName, attributeShort, skillName, skillDescription, proficiencyWithBonus, signed, toProficiencyRank } from '../i18n/gameTerms';
 import { 
   User, 
@@ -171,7 +170,7 @@ export const CharacterCreatorView: React.FC<CharacterCreatorViewProps> = ({
           fetchAncestries(),
           fetchBackgrounds(),
           fetchClasses(),
-          fetchCharacters()
+          characters.list()
         ]);
         setAncestries(aData);
         setBackgrounds(bData);
@@ -406,136 +405,8 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
   };
 
   // Calculate final modifiers and attribute scores
-  const calculatedAttributes = useMemo(() => {
-    const scores: Record<AttributeKey, { 
-      mod: number; 
-      score: number; 
-      sources: { labelKey: MessageKey; type: 'boost' | 'flaw' }[] 
-    }> = {
-      str: { mod: 0, score: 10, sources: [] },
-      dex: { mod: 0, score: 10, sources: [] },
-      con: { mod: 0, score: 10, sources: [] },
-      int: { mod: 0, score: 10, sources: [] },
-      wis: { mod: 0, score: 10, sources: [] },
-      cha: { mod: 0, score: 10, sources: [] }
-    };
-
-    // A: Ancestry
-    if (charState.ancestry) {
-      if (charState.useAlternativeBoosts) {
-        // Alternative: 2 free boosts chosen in ancestryBoostChoices slots 'alt0' and 'alt1'
-        const b0 = charState.ancestryBoostChoices['alt0'];
-        const b1 = charState.ancestryBoostChoices['alt1'];
-        if (b0) scores[b0].sources.push({ labelKey: 'creator.source.ancestryAlt', type: 'boost' });
-        if (b1) scores[b1].sources.push({ labelKey: 'creator.source.ancestryAlt', type: 'boost' });
-      } else {
-        // Standard boosts
-        Object.entries(charState.ancestryBoostChoices).forEach(([slot, attr]) => {
-          if (attr && !slot.startsWith('alt')) {
-            scores[attr].sources.push({ labelKey: 'creator.source.ancestry', type: 'boost' });
-          }
-        });
-        // Standard flaws
-        parsedAncestryFlaws.forEach(f => {
-          if (f.options.length === 1) {
-            scores[f.options[0]].sources.push({ labelKey: 'creator.source.ancestry', type: 'flaw' });
-          }
-        });
-      }
-
-      // Voluntary flaw: -1 to one attribute, +1 to another
-      if (charState.useVoluntaryFlaw) {
-        if (charState.voluntaryFlaw) {
-          scores[charState.voluntaryFlaw].sources.push({ labelKey: 'creator.source.voluntaryFlaw', type: 'flaw' });
-        }
-        if (charState.voluntaryBoost) {
-          scores[charState.voluntaryBoost].sources.push({ labelKey: 'creator.source.voluntaryBoost', type: 'boost' });
-        }
-      }
-    }
-
-    // B: Background
-    if (charState.background) {
-      if (charState.backgroundBoostChoice1) {
-        scores[charState.backgroundBoostChoice1].sources.push({ labelKey: 'creator.source.backgroundSpecific', type: 'boost' });
-      }
-      if (charState.backgroundBoostChoice2) {
-        scores[charState.backgroundBoostChoice2].sources.push({ labelKey: 'creator.source.backgroundFree', type: 'boost' });
-      }
-    }
-
-    // C: Class
-    if (charState.selectedClass && charState.classKeyAttributeChoice) {
-      scores[charState.classKeyAttributeChoice].sources.push({ labelKey: 'creator.source.classKey', type: 'boost' });
-    }
-
-    // Free 4 Boosts
-    charState.level1FreeBoosts.forEach(attr => {
-      scores[attr].sources.push({ labelKey: 'creator.source.freeBoosts', type: 'boost' });
-    });
-
-    // House Rule: Extra attribute boosts
-    ALL_ATTRIBUTES.forEach(attr => {
-      const extra = charState.extraAttributeBoosts?.[attr] || 0;
-      for (let i = 0; i < extra; i++) {
-        scores[attr].sources.push({ labelKey: 'creator.source.extraAttributes', type: 'boost' });
-      }
-    });
-
-    // Compute final modifier and score
-    ALL_ATTRIBUTES.forEach(attr => {
-      let mod = 0;
-      scores[attr].sources.forEach(src => {
-        if (src.type === 'boost') mod += 1;
-        else if (src.type === 'flaw') mod -= 1;
-      });
-      scores[attr].mod = mod;
-      scores[attr].score = 10 + (mod * 2);
-    });
-
-    return scores;
-  }, [
-    charState, 
-    parsedAncestryFlaws
-  ]);
-
-  // Derived Statistics
-  const derivedStats = useMemo(() => {
-    const ancestryHp = charState.ancestry?.hp || 0;
-    const classHp = charState.selectedClass?.hp || 0;
-    const conMod = calculatedAttributes.con.mod;
-    const dexMod = calculatedAttributes.dex.mod;
-    const wisMod = calculatedAttributes.wis.mod;
-
-    const maxHp = ancestryHp + classHp + conMod;
-    // Remaster AC: 10 + Dex + Trained (2 + Level 1 = 3)
-    const baseAc = 10 + dexMod + 3;
-    // Perception: Wis mod + perception rank (1=trained: 2+1=3, 2=expert: 4+1=5)
-    const perceptionProfRank = charState.selectedClass?.perception || 1;
-    const perceptionBonus = wisMod + (perceptionProfRank * 2) + 1;
-
-    // Saving throws
-    const fortRank = charState.selectedClass?.fortitude || 1;
-    const fortBonus = conMod + (fortRank * 2) + 1;
-
-    const refRank = charState.selectedClass?.reflex || 1;
-    const refBonus = dexMod + (refRank * 2) + 1;
-
-    const willRank = charState.selectedClass?.will || 1;
-    const willBonus = wisMod + (willRank * 2) + 1;
-
-    const speed = charState.ancestry?.speed || 25;
-
-    return {
-      maxHp: Math.max(1, maxHp),
-      ac: baseAc,
-      perception: perceptionBonus,
-      fortitude: fortBonus,
-      reflex: refBonus,
-      will: willBonus,
-      speed
-    };
-  }, [charState, calculatedAttributes]);
+  const calculatedAttributes = useMemo(() => creationRules.attributes(charState, parsedAncestryFlaws), [charState, parsedAncestryFlaws]);
+  const derivedStats = useMemo(() => creationRules.initialStatistics(charState, calculatedAttributes), [charState, calculatedAttributes]);
 
   const subclassEffects = useMemo(() => parseOrderRules(selectedSubclass), [selectedSubclass]);
 
@@ -677,13 +548,13 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
         }
       };
 
-      const res = await saveCharacter(payload);
+      const res = await characters.save(payload);
       if (res.success) {
         savedSnapshot.current = JSON.stringify({ editingId: res.id, charState: nextCharState, portrait, subclassName });
         loadedCharacter.current = { ...loadedCharacter.current, ...payload, id: res.id, data_json: JSON.stringify(payload.data) } as SavedCharacterRecord;
         setEditingId(res.id);
         setSaveSuccessMsg(t('creator.savedOk'));
-        const updatedList = await fetchCharacters();
+        const updatedList = await characters.list();
         setSavedCharacters(updatedList);
         onCharacterSaved?.(res.id);
         setTimeout(() => setSaveSuccessMsg(null), 4000);
@@ -762,9 +633,9 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
     try {
       const text = await file.text();
       const imported = await parseImportedCharacterJson(text);
-      const res = await saveCharacter(imported);
+      const res = await characters.save(imported);
       if (res.success) {
-        const updatedList = await fetchCharacters();
+        const updatedList = await characters.list();
         setSavedCharacters(updatedList);
         onCharacterSaved?.(res.id);
         setSaveSuccessMsg(t('sheet.importJsonOk', { name: imported.name }));
@@ -1336,7 +1207,7 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
                 </div>
 
                 {/* Description Preview */}
-                <div className="text-base text-text-secondary bg-canvas p-3 rounded-xl border border-border-strong max-h-[166px] overflow-y-auto leading-relaxed">
+                <div className="text-base text-text-secondary bg-canvas p-3 rounded-xl border border-border-strong max-h-[216px] overflow-y-auto leading-relaxed">
                   <p>{cleanSnippetText(charState.ancestry.description)}</p>
                 </div>
 
@@ -2317,7 +2188,7 @@ function parseOrderRules(feat: FeatItem | null): { skill: SkillKey | null; grant
             setDialogState(null);
             if (!targetId) return;
             try {
-              await deleteCharacter(targetId);
+              await characters.remove(targetId);
               setSavedCharacters(prev => prev.filter(c => c.id !== targetId));
             } catch (err) {
               console.error('Erro ao excluir:', err);

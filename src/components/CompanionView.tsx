@@ -4,12 +4,16 @@ import { ALL_ATTRIBUTES, ALL_SKILLS } from '../utils/formatters';
 import { attributeShort, signed, skillName } from '../i18n/gameTerms';
 import { useI18n } from '../i18n/I18nContext';
 import { IconButton } from './IconButton';
-import { Eye, Footprints, Heart, PawPrint, Plus, Save, Shield, Sparkles, Star, Swords, Trash2 } from 'lucide-react';
+import { SavingThrows } from './SavingThrows';
+import { SkillCard } from './SkillCard';
+import { HitPoints } from './HitPoints';
+import { Eye, Footprints, PawPrint, Plus, Save, Shield, Sparkles, Star, Swords, Trash2 } from 'lucide-react';
 
 interface CompanionViewProps {
   companions: CharacterCompanion[];
   characterLevel: number;
   onChange: (next: CharacterCompanion[]) => void;
+  onRollCheck: (label: string, modifier: number) => void;
   onSave: () => Promise<boolean>;
   saving: boolean;
 }
@@ -44,7 +48,7 @@ function createDefaultCompanion(level: number, defaultName: string): CharacterCo
   };
 }
 
-export const CompanionView: React.FC<CompanionViewProps> = ({ companions, characterLevel, onChange, onSave, saving }) => {
+export const CompanionView: React.FC<CompanionViewProps> = ({ companions, characterLevel, onChange, onRollCheck, onSave, saving }) => {
   const { t } = useI18n();
 
   const updateOne = (id: string, patch: Partial<CharacterCompanion>) => {
@@ -92,7 +96,10 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ companions, charac
       ) : (
         <div className="space-y-5">
           {companions.map((comp) => {
-            const hpPct = comp.maxHp > 0 ? Math.min(100, Math.max(0, (comp.currentHp / comp.maxHp) * 100)) : 0;
+            const name = comp.name.trim();
+            const rollCompanionCheck = (label: string, modifier: number): void => {
+              onRollCheck(name ? `${name} · ${label}` : label, modifier);
+            };
             return (
               <div key={comp.id} className="bg-inset border border-border-strong rounded-2xl p-4 space-y-4">
                 {/* 1. Identidade */}
@@ -159,40 +166,16 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ companions, charac
 
                 {/* 2. Sobrevivência & Defesas (Uso imediato na mesa) */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-                  {/* HP */}
-                  <div className="lg:col-span-4 bg-surface border border-border-subtle rounded-xl p-3 space-y-2 flex flex-col justify-between">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold uppercase text-status-danger flex items-center gap-1.5">
-                        <Heart className="w-3.5 h-3.5" />
-                        <span>{t('common.hp')}</span>
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          min={0}
-                          aria-label={t('session.currentHp')}
-                          value={comp.currentHp}
-                          onChange={(e) => updateOne(comp.id, { currentHp: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
-                          className="w-16 bg-inset border border-border-strong rounded-lg px-2 py-1 text-sm font-black text-white text-center tabular-nums"
-                        />
-                        <span className="text-xs font-bold text-text-muted">/</span>
-                        <input
-                          type="number"
-                          min={1}
-                          aria-label="Max HP"
-                          value={comp.maxHp}
-                          onChange={(e) => updateOne(comp.id, { maxHp: Math.max(1, Math.floor(Number(e.target.value) || 1)) })}
-                          className="w-16 bg-inset border border-border-strong rounded-lg px-2 py-1 text-xs font-bold text-text-secondary text-center tabular-nums"
-                        />
-                      </div>
-                    </div>
-                    <div className="w-full h-1.5 bg-canvas rounded-full overflow-hidden border border-border-subtle">
-                      <div
-                        className={`h-full transition-all duration-200 ${hpPct <= 25 ? 'bg-red-500' : hpPct <= 50 ? 'bg-amber-500' : 'bg-emerald-500'}`}
-                        style={{ width: `${hpPct}%` }}
-                      />
-                    </div>
-                  </div>
+                  <HitPoints
+                    t={t}
+                    className="lg:col-span-4"
+                    currentHp={comp.currentHp}
+                    maxHp={comp.maxHp}
+                    tempHp={comp.tempHp ?? 0}
+                    onCurrentHpChange={currentHp => updateOne(comp.id, { currentHp })}
+                    onMaxHpChange={maxHp => updateOne(comp.id, { maxHp })}
+                    onTempHpChange={tempHp => updateOne(comp.id, { tempHp })}
+                  />
 
                   {/* AC */}
                   <label className="lg:col-span-2 bg-surface border border-border-subtle rounded-xl p-3 flex flex-col justify-between gap-1.5">
@@ -209,42 +192,13 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ companions, charac
                     />
                   </label>
 
-                  {/* Saving Throws Capsule */}
-                  <div className="lg:col-span-6 bg-surface border border-border-subtle rounded-xl p-3 space-y-2">
-                    <span className="text-xs font-bold uppercase text-text-secondary flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5 text-accent-text" />
-                      <span>{t('creator.savingThrows')}</span>
-                    </span>
-                    <div className="grid grid-cols-3 gap-2">
-                      <label className="bg-inset border border-border-subtle rounded-lg px-2 py-1.5 flex items-center justify-between gap-1.5">
-                        <span className="text-xs font-bold uppercase text-text-muted truncate">{t('sheet.fortitude')}</span>
-                        <input
-                          type="number"
-                          value={comp.fortitude}
-                          onChange={(e) => updateOne(comp.id, { fortitude: Math.floor(Number(e.target.value) || 0) })}
-                          className="w-12 bg-surface border border-border-strong rounded px-1 py-0.5 text-xs font-black text-white text-center tabular-nums"
-                        />
-                      </label>
-                      <label className="bg-inset border border-border-subtle rounded-lg px-2 py-1.5 flex items-center justify-between gap-1.5">
-                        <span className="text-xs font-bold uppercase text-text-muted truncate">{t('sheet.reflex')}</span>
-                        <input
-                          type="number"
-                          value={comp.reflex}
-                          onChange={(e) => updateOne(comp.id, { reflex: Math.floor(Number(e.target.value) || 0) })}
-                          className="w-12 bg-surface border border-border-strong rounded px-1 py-0.5 text-xs font-black text-white text-center tabular-nums"
-                        />
-                      </label>
-                      <label className="bg-inset border border-border-subtle rounded-lg px-2 py-1.5 flex items-center justify-between gap-1.5">
-                        <span className="text-xs font-bold uppercase text-text-muted truncate">{t('sheet.will')}</span>
-                        <input
-                          type="number"
-                          value={comp.will}
-                          onChange={(e) => updateOne(comp.id, { will: Math.floor(Number(e.target.value) || 0) })}
-                          className="w-12 bg-surface border border-border-strong rounded px-1 py-0.5 text-xs font-black text-white text-center tabular-nums"
-                        />
-                      </label>
-                    </div>
-                  </div>
+                  <SavingThrows
+                    bonuses={comp}
+                    onBonusChange={(key, bonus) => updateOne(comp.id, { [key]: bonus })}
+                    onRoll={rollCompanionCheck}
+                    t={t}
+                    className="lg:col-span-6"
+                  />
                 </div>
 
                 {/* 3. Percepção, Movimento & Sentidos */}
@@ -319,33 +273,42 @@ export const CompanionView: React.FC<CompanionViewProps> = ({ companions, charac
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {ALL_SKILLS.map((skill: SkillKey) => {
                       const selected = Object.prototype.hasOwnProperty.call(comp.skills || {}, skill);
+                      const modifier = comp.skills?.[skill] ?? 0;
+                      const label = skillName(t, skill);
                       return (
-                        <div key={skill} className="flex items-center justify-between gap-2 bg-inset border border-border-subtle rounded-lg px-2 py-1">
-                          <label className="flex items-center gap-2 text-xs text-text-primary">
-                            <input
-                              type="checkbox"
-                              checked={selected}
-                              onChange={(event) => {
-                                const skills = { ...comp.skills };
-                                if (event.target.checked) skills[skill] = 0;
-                                else delete skills[skill];
-                                updateOne(comp.id, { skills });
-                              }}
-                            />
-                            {skillName(t, skill)}
-                          </label>
-                          {selected && (
-                            <input
-                              type="number"
-                              aria-label={t('companion.skillModifier', { skill: skillName(t, skill) })}
-                              value={comp.skills?.[skill] ?? 0}
-                              onChange={(event) => updateOne(comp.id, {
-                                skills: { ...comp.skills, [skill]: Math.trunc(Number(event.target.value) || 0) },
-                              })}
-                              className="w-16 bg-surface border border-border-strong rounded px-1 py-0.5 text-xs text-text-primary text-center"
-                            />
+                        <SkillCard
+                          key={skill}
+                          skill={skill}
+                          label={label}
+                          t={t}
+                          onRoll={selected ? () => rollCompanionCheck(label, modifier) : undefined}
+                          controls={(
+                            <div className="flex flex-col items-end gap-1">
+                              <input
+                                type="checkbox"
+                                aria-label={label}
+                                checked={selected}
+                                onChange={event => {
+                                  const skills = { ...comp.skills };
+                                  if (event.target.checked) skills[skill] = 0;
+                                  else delete skills[skill];
+                                  updateOne(comp.id, { skills });
+                                }}
+                              />
+                              {selected && (
+                                <input
+                                  type="number"
+                                  aria-label={t('companion.skillModifier', { skill: label })}
+                                  value={modifier}
+                                  onChange={event => updateOne(comp.id, {
+                                    skills: { ...comp.skills, [skill]: Math.trunc(Number(event.target.value) || 0) },
+                                  })}
+                                  className="w-14 rounded border border-border-strong bg-surface px-1 py-0.5 text-center text-xs text-text-primary"
+                                />
+                              )}
+                            </div>
                           )}
-                        </div>
+                        />
                       );
                     })}
                   </div>
