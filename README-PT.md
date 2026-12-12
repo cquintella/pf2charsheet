@@ -48,6 +48,15 @@ Web e Electron usam o mesmo backend. Em desenvolvimento, `user.db` fica ao lado 
 aplicação e copie `user.db` e as pastas de retratos/plugins. Enquanto houver conexões
 abertas, SQLite pode manter gravações em `user.db-wal`; não copie apenas o `.db` nesse estado.
 
+Para criar um banco novo apenas com a estrutura do usuário, execute:
+
+```sh
+npm run db:init-user -- --output /tmp/pf2e-empty-user.db
+```
+
+O script cria tabelas e índices vazios, sem importar ou migrar dados. Sem `--output`,
+usa `USER_DB_PATH` ou `user.db` na raiz do projeto. Arquivos existentes são preservados.
+
 ### Homebrew e personalizações
 
 A seção **Ancestralidades e antecedentes** permite criar e editar ancestralidades,

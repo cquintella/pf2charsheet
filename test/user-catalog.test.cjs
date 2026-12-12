@@ -3,12 +3,39 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
+const { spawnSync } = require('node:child_process');
 const {DatabaseSync}=require('node:sqlite');
 const {ApplicationDatabase}=require('../electron/storage/application-database.cjs');
 const {startLocalServer}=require('../electron/apiServer.cjs');
 const {upgradeCatalog}=require('../electron/catalog-upgrade.cjs');
 const {ROOT,skipNoCatalog,tempCatalog,client,loadTsUtil}=require('./helpers.cjs');
 const {OriginDraft}=loadTsUtil('../domain/Origin');
+
+test('the schema-only CLI creates an empty user database and preserves existing files', { skip: skipNoCatalog }, () => {
+  const temp = tempCatalog();
+  const output = path.join(temp.dir, 'empty-user.db');
+  const run = () => spawnSync(process.execPath, [path.join(ROOT, 'scripts/create-user-db.cjs'), '--output', output], { encoding: 'utf8' });
+  let application;
+  try {
+    const created = run();
+    assert.equal(created.status, 0, created.stderr);
+    const original = fs.readFileSync(output);
+    const second = run();
+    assert.equal(second.status, 1);
+    assert.match(second.stderr, /already exists/);
+    assert.deepEqual(fs.readFileSync(output), original);
+
+    application = new ApplicationDatabase({ dbPath: temp.dbPath, userDbPath: output });
+    const tables = application.connection.prepare('SELECT name FROM main.sqlite_schema WHERE type = ?').all('table');
+    for (const { name } of tables) {
+      assert.equal(application.connection.prepare(`SELECT COUNT(*) AS total FROM main."${name}"`).get().total, 0, name);
+    }
+    assert.ok(application.prepare('SELECT id FROM items LIMIT 1').get());
+  } finally {
+    application?.close();
+    temp.cleanup();
+  }
+});
 
 test('real origins can be cloned, overridden and deleted without changing the official catalog', {skip:skipNoCatalog}, async () => {
   const tmp=tempCatalog(); const replacement=tempCatalog(); let server;

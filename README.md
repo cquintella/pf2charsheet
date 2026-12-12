@@ -48,6 +48,16 @@ Web and Electron share the same backend. In development, `user.db` lives beside
 portrait/plugin directories. With active connections, SQLite may keep recent writes
 in `user.db-wal`, so copying only the `.db` while running is not a complete backup.
 
+To create a new database containing only the user schema, run:
+
+```sh
+npm run db:init-user -- --output /tmp/pf2e-empty-user.db
+```
+
+The script creates empty tables and indexes without importing or migrating any data.
+Without `--output`, it uses `USER_DB_PATH` or `user.db` in the project root. It refuses
+to overwrite an existing file.
+
 ### Homebrew and overrides
 
 **Ancestries and backgrounds** supports creating and editing ancestries, heritages

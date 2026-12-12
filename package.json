@@ -14,6 +14,7 @@
     "db:populate-spells": "node scripts/populate_spells_aon.cjs",
     "postinstall": "node scripts/install-db.cjs",
     "db:init": "node scripts/init-db.cjs",
+    "db:init-user": "node scripts/create-user-db.cjs",
     "db:import-foundry": "node scripts/import-foundry.cjs",
     "db:import-animals": "node scripts/import-animals.cjs",
     "dist:prepare": "node scripts/prepare-clean-db.mjs && npm run build",

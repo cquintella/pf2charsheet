@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { DatabaseSync } = require('node:sqlite');
+const { USER_SCHEMA_VERSION, USER_SCHEMA_SQL } = require('./user-schema.cjs');
 
 const CATALOG_TABLES = ['items', 'ancestries', 'heritages', 'backgrounds', 'classes',
   'feats', 'spells', 'equipment', 'actions', 'conditions', 'deities', 'animals', 'familiar_abilities', 'sources'];
@@ -24,7 +25,7 @@ class ApplicationDatabase {
 
   initialize(userDbPath) {
     const version = this.connection.prepare('PRAGMA user_version').get().user_version;
-    if (version > 2) throw new Error('This user database requires a newer application');
+    if (version > USER_SCHEMA_VERSION) throw new Error('This user database requires a newer application');
     if (version === 1 && !fs.existsSync(`${userDbPath}.pre-overlay.bak`)) {
       this.connection.prepare('VACUUM INTO ?').run(`${userDbPath}.pre-overlay.bak`);
     }
@@ -35,14 +36,12 @@ class ApplicationDatabase {
         this.connection.exec(schema.sql.replace(/^CREATE TABLE\s+(?:IF NOT EXISTS\s+)?/i, 'CREATE TABLE IF NOT EXISTS main.'));
         if (CATALOG_TABLES.includes(table)) this.tables.add(table);
       }
-      this.connection.exec(`CREATE TABLE IF NOT EXISTS main.sources (name TEXT PRIMARY KEY COLLATE NOCASE, edition TEXT NOT NULL DEFAULT '');
-        CREATE TABLE IF NOT EXISTS main.catalog_deletions (table_name TEXT NOT NULL, entity_key TEXT NOT NULL, PRIMARY KEY(table_name,entity_key));
-        CREATE TABLE IF NOT EXISTS main.preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
+      this.connection.exec(USER_SCHEMA_SQL);
       if (!this.connection.prepare('PRAGMA main.table_info(sources)').all().some(column => column.name === 'edition')) {
         this.connection.exec("ALTER TABLE main.sources ADD COLUMN edition TEXT NOT NULL DEFAULT ''");
       }
       if (version < 2) this.migrateLegacy(version);
-      this.connection.exec('PRAGMA user_version=2');
+      this.connection.exec(`PRAGMA user_version=${USER_SCHEMA_VERSION}`);
     });
     for (const table of this.tables) {
       const key = table === 'sources' ? 'name' : 'id';
